@@ -157,3 +157,20 @@ fn state_serializes_for_the_ui() {
     let json = serde_json::to_string(&tracker().state()).unwrap();
     assert!(json.contains(r#""level_gap":null"#), "{json}");
 }
+
+#[test]
+fn sanctum_does_not_jump_back_to_act_2() {
+    let mut t = tracker();
+    feed(
+        &mut t,
+        &[
+            r#"2026/05/30 18:26:12 112132078 2caa233f [DEBUG Client 16064] Generating level 33 area "G3_1" with seed 3460360146"#,
+            "2026/05/30 18:26:13 112133265 7fbd1225 [INFO Client 16064] [SCENE] Set Source [Sandswept Marsh]",
+            r#"2026/05/29 21:04:29 35229203 2caa233f [DEBUG Client 1996] Generating level 22 area "Sanctum_1_Foyer_1" with seed 1"#,
+            "2026/05/29 21:04:30 35229203 7fbd1225 [INFO Client 1996] [SCENE] Set Source [Trial of the Sekhemas]",
+        ],
+    );
+    let s = t.state();
+    assert_eq!(s.zone.map(|z| z.area_id), Some("G3_1".into()));
+    assert_eq!(s.area_level, Some(22));
+}

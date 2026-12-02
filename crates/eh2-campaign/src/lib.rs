@@ -158,7 +158,11 @@ impl Module for CampaignTracker {
                         self.current = Some(i);
                         self.awaiting_name = false;
                     }
-                    None => self.awaiting_name = true,
+                    // League areas (Sanctum shows the scene "Trial of the Sekhemas") must not be matched by name.
+                    None => {
+                        self.awaiting_name =
+                            matches!(area_kind, AreaKind::Campaign { .. }) || is_interlude(area_id)
+                    }
                 }
             }
             GameEvent::AreaEntered { name } if self.awaiting_name => {
@@ -167,8 +171,28 @@ impl Module for CampaignTracker {
                     self.current = Some(i);
                 }
             }
+            // UNVERIFIED: whether PoE 2 logs party members' level-ups. If it does, the tracker needs the player's character name.
             GameEvent::LevelUp { level, .. } => self.character_level = Some(*level),
             _ => {}
         }
+    }
+}
+
+/// Interlude ids look like `P1_6` (poe2db); `AreaKind` classifies them as `Unknown`.
+fn is_interlude(area_id: &str) -> bool {
+    area_id
+        .strip_prefix('P')
+        .and_then(|r| r.split_once('_'))
+        .is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn interlude_ids() {
+        // UNVERIFIED: P<n>_<m> ids come from poe2db (P1_6, P2_7, P3_7); confirm with a Client.txt that reaches the interludes.
+        assert!(super::is_interlude("P1_6"));
+        assert!(!super::is_interlude("Sanctum_1_Foyer_1"));
+        assert!(!super::is_interlude("P_1"));
     }
 }
