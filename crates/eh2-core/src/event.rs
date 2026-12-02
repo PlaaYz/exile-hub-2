@@ -11,6 +11,20 @@ pub struct LogTime {
     pub second: u8,
 }
 
+impl LogTime {
+    /// Seconds since 1970-01-01 in the log's own clock (local time, no zone): only for differences.
+    pub fn seconds(&self) -> i64 {
+        // days from civil date (Howard Hinnant's algorithm)
+        let (m, d) = (i64::from(self.month), i64::from(self.day));
+        let y = i64::from(self.year) - i64::from(m <= 2);
+        let era = y.div_euclid(400);
+        let yoe = y - era * 400;
+        let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+        let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+        days * 86_400 + i64::from(self.hour) * 3600 + i64::from(self.minute) * 60 + i64::from(self.second)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LogRecord {
     pub time: LogTime,
@@ -89,6 +103,15 @@ mod tests {
         assert_eq!(AreaKind::classify("HideoutVampireManor"), AreaKind::Hideout);
         assert_eq!(AreaKind::classify("Abyss_Hub"), AreaKind::Unknown);
         assert_eq!(AreaKind::classify("IncursionHub"), AreaKind::Unknown);
+    }
+
+    #[test]
+    fn seconds_across_midnight_month_and_leap_day() {
+        let t = |year, month, day, hour, minute, second| LogTime { year, month, day, hour, minute, second };
+        assert_eq!(t(1970, 1, 1, 0, 0, 0).seconds(), 0);
+        assert_eq!(t(2026, 5, 16, 17, 31, 45).seconds(), 1_778_952_705);
+        assert_eq!(t(2026, 6, 1, 0, 0, 5).seconds() - t(2026, 5, 31, 23, 59, 55).seconds(), 10);
+        assert_eq!(t(2028, 3, 1, 0, 0, 0).seconds() - t(2028, 2, 28, 0, 0, 0).seconds(), 2 * 86_400);
     }
 
     #[test]

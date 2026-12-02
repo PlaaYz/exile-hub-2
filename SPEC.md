@@ -59,7 +59,7 @@ abre pedido pro orquestrador; não edita o core direto.
 
 ```rust
 pub struct LogRecord { pub time: LogTime, pub pid: u32, pub event: GameEvent }
-pub struct LogTime { year, month, day, hour, minute, second }
+pub struct LogTime { year, month, day, hour, minute, second }  // .seconds(): só para diferenças (relógio local do log)
 
 pub enum GameEvent {
     AreaGenerated { level: u32, area_id: String, seed: u64, area_kind: AreaKind },
@@ -199,3 +199,38 @@ erros são `enum` próprios do crate (sem `anyhow`); tipos que vão pra UI deriv
 - Resultado em cache por (liga, query) com validade; `fetch` em blocos de no máximo 10 ids.
 - `price(&mut self, league, &ItemText) -> Result<PriceResult, PriceError>`; `PriceResult` (`Serialize`) traz os preços
   (valor + moeda), o total encontrado e o link da busca no site.
+
+---
+
+## 8. Contratos da fase 3
+
+Mesmas regras comuns da seção 7. Duração = diferença de `LogTime::seconds()`. Nenhum crate lê arquivo ou rede sozinho:
+o app passa o texto (JSON de dados, código do PoB, texto do clipboard).
+
+### 8.1 `eh2-builds` — import do PoB do PoE 2
+
+- Entrada: o código de exportação do Path of Building do PoE 2 (base64 url-safe + zlib de um XML) ou o XML direto.
+  `decode_code(&str) -> Result<String, BuildError>`; `Build::from_xml(&str) -> Result<Build, BuildError>`.
+- Links (pobb.in, pastebin e afins): função pura que devolve a URL do texto cru; quem baixa é o app.
+- `Build` (`Serialize`): classe, ascendência, nível, skill principal, grupos de gemas (gema, nível, qualidade,
+  suporte ou não, ativo ou não), itens por slot (o texto do item, parseável pelo `eh2_core::parse_item_text`),
+  nós da árvore alocados, notas e a versão da árvore/jogo que o PoB gravou.
+- Não implementa `Module`.
+
+### 8.2 `eh2-endgame` — Atlas, waystones e tiers
+
+- Dados em `data/endgame.json` (`game_version`): tier do waystone → nível da área, e os mapas conhecidos (id, nome) com `verified`.
+- `parse_waystone(&ItemText) -> Option<Waystone>` (`Serialize`): tier, raridade, mods e os números do cabeçalho
+  (quantidade e raridade de item, tamanho de pack, ...) quando existirem.
+- `MapTracker` implementa `Module` (id `"endgame"`): uma sessão por mapa, de `AreaGenerated` de mapa até a volta pra
+  hideout/cidade sem retorno ao mesmo mapa. Guarda área, nível, início, duração e mortes. `state()` traz a sessão atual
+  e o histórico (`Serialize`).
+- Se descobrir o padrão real dos ids de mapa do PoE 2, pede ao orquestrador a mudança em `AreaKind::classify`.
+
+### 8.3 `eh2-bosses` — pinnacles e sessões
+
+- Dados em `data/bosses.json` (`game_version`): cada pinnacle com nome, `area_id` da arena (ou `verified: false`),
+  nível e o que é preciso pra entrar.
+- `BossTracker` implementa `Module` (id `"bosses"`): sessão de `AreaGenerated` da arena até sair dela. Guarda o chefe,
+  as tentativas (entradas na mesma arena), as mortes e a duração. `state()` traz a sessão atual e o histórico (`Serialize`).
+- Matar o chefe só conta se houver linha de log que prove; sem prova o resultado fica `unknown`.
