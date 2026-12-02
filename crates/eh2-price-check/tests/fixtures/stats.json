@@ -1,0 +1,130 @@
+{
+ "result": [
+  {
+   "id": "explicit",
+   "label": "Explicit",
+   "entries": [
+    {
+     "id": "explicit.stat_3299347043",
+     "text": "# to maximum Life",
+     "type": "explicit"
+    },
+    {
+     "id": "explicit.stat_3372524247",
+     "text": "#% to Fire Resistance",
+     "type": "explicit"
+    },
+    {
+     "id": "explicit.stat_4080418644",
+     "text": "# to Strength",
+     "type": "explicit"
+    },
+    {
+     "id": "explicit.stat_1509134228",
+     "text": "#% increased Physical Damage",
+     "type": "explicit"
+    },
+    {
+     "id": "explicit.stat_3981240776",
+     "text": "# to Spirit",
+     "type": "explicit"
+    },
+    {
+     "id": "explicit.stat_2250533757",
+     "text": "#% increased Movement Speed",
+     "type": "explicit"
+    },
+    {
+     "id": "explicit.stat_1940865751",
+     "text": "Adds # to # Physical Damage",
+     "type": "explicit"
+    },
+    {
+     "id": "explicit.stat_681332047",
+     "text": "#% increased Attack Speed",
+     "type": "explicit"
+    },
+    {
+     "id": "explicit.stat_2704225257",
+     "text": "# to Spirit",
+     "type": "explicit"
+    }
+   ]
+  },
+  {
+   "id": "implicit",
+   "label": "Implicit",
+   "entries": [
+    {
+     "id": "implicit.stat_3372524247",
+     "text": "#% to Fire Resistance",
+     "type": "implicit"
+    },
+    {
+     "id": "implicit.stat_3299347043",
+     "text": "# to maximum Life",
+     "type": "implicit"
+    },
+    {
+     "id": "implicit.stat_2250533757",
+     "text": "#% increased Movement Speed",
+     "type": "implicit"
+    }
+   ]
+  },
+  {
+   "id": "fractured",
+   "label": "Fractured",
+   "entries": [
+    {
+     "id": "fractured.stat_1509134228",
+     "text": "#% increased Physical Damage",
+     "type": "fractured"
+    }
+   ]
+  },
+  {
+   "id": "crafted",
+   "label": "Crafted",
+   "entries": [
+    {
+     "id": "crafted.stat_681332047",
+     "text": "#% increased Attack Speed",
+     "type": "crafted"
+    }
+   ]
+  },
+  {
+   "id": "rune",
+   "label": "Augment",
+   "entries": [
+    {
+     "id": "rune.stat_3372524247",
+     "text": "#% to Fire Resistance",
+     "type": "augment"
+    },
+    {
+     "id": "rune.stat_3299347043",
+     "text": "# to maximum Life",
+     "type": "augment"
+    }
+   ]
+  },
+  {
+   "id": "desecrated",
+   "label": "Desecrated",
+   "entries": [
+    {
+     "id": "desecrated.stat_3299347043",
+     "text": "# to maximum Life",
+     "type": "desecrated"
+    },
+    {
+     "id": "desecrated.stat_3917489142",
+     "text": "#% increased Rarity of Items found",
+     "type": "desecrated"
+    }
+   ]
+  }
+ ]
+}

@@ -151,7 +151,7 @@ Resolvidas com o log real (jun/2026):
 Em aberto:
 1. Formato do **whisper** no PoE 2 — mandar/receber um whisper e rodar o replay.
 2. Ids de **interlúdios** e **mapas/waystones** — o log conferido só vai até o ato 3. Precisa de um log de endgame.
-3. Rótulos **pt-BR** de raridade no clipboard (`Mágico`, `Raro`, `Único`, `Moeda`, `Gema` são palpite) — copiar itens com o cliente em português.
+3. Rótulos **pt-BR** de raridade: `Raridade`/`Mágico`/`Raro`/`Único`/`Moeda`/`Gema` batem com o `client_strings` pt do Exiled-Exchange-2 (commit cca3066). Falta só copiar um item no jogo em português, e ver se os sufixos `(implicit)`, `(rune)`... continuam em inglês.
 4. Pasta padrão da instalação **standalone** (sem Steam).
 
 Fonte de verdade: `cargo run -p eh2-core --example tail -- --replay` num PC com o jogo.
@@ -166,3 +166,35 @@ Fonte de verdade: `cargo run -p eh2-core --example tail -- --replay` num PC com 
 | 4    | `eh2-app` (UI pt-BR)                     | 1                   |
 
 Revisor no fim de cada fase.
+
+---
+
+## 7. Contratos da fase 2
+
+Regras comuns: nenhum teste acessa a rede; nada de `unwrap` em dado externo (JSON, HTTP, clipboard);
+erros são `enum` próprios do crate (sem `anyhow`); tipos que vão pra UI derivam `Serialize`.
+
+### 7.1 `eh2-campaign` — rota dos atos e interlúdios
+
+- Dados em `data/campaign.json`: `{ "game_version": "...", "acts": [ { "act", "name", "zones": [ { "area_id", "name", "level", "steps": [..] } ] } ] }`.
+  Cada zona traz o `area_id` do log (`G1_1`), o nome que aparece no `[SCENE] Set Source`, o nível da área e os passos em pt-BR.
+  Zona ainda não conferida leva `"verified": false`.
+- `Route::from_json(&str) -> Result<Route, CampaignError>`; o app passa o texto (embutido ou baixado), o crate não lê arquivo sozinho.
+- `CampaignTracker::new(route)` implementa `eh2_core::Module` (id `"campaign"`). Usa `AreaGenerated` (zona e nível da área),
+  `AreaEntered` (nome), `LevelUp` (nível do personagem). Cidade e hideout não mudam a zona atual da rota.
+- `CampaignTracker::state() -> CampaignState` (`Serialize`): ato, zona atual, passos dela, próxima zona, nível do personagem,
+  nível da área e `level_gap` (personagem − área).
+
+### 7.2 `eh2-price-check` — API trade2
+
+- Entrada: `eh2_core::ItemText` (o app lê o clipboard quando o usuário aperta a tecla).
+- Mods: casa as linhas de mod do item com os stats da trade (`/api/trade2/data/stats`) por um `StatIndex` carregado de JSON.
+  O app baixa e guarda esse JSON; os testes usam uma fixture pequena em `crates/eh2-price-check/tests/fixtures/`.
+- `build_query(&ItemText, &StatIndex) -> SearchQuery` — puro, `Serialize` no formato do `POST /api/trade2/search/poe2/{league}`.
+- HTTP atrás de um trait `Transport` (o crate traz uma implementação com `ureq`; os testes usam um falso).
+- `TradeClient::new(transport, user_agent)` + `set_stats(StatIndex)` — o `User-Agent` vem do app, com nome, versão e contato. O crate não tem contato fixo.
+- Um `RateGate` pra search e outro pra fetch. Se o gate mandar esperar, devolve `PriceError::RateLimited { wait }` na hora:
+  nunca dorme, nunca tenta de novo sozinho, nunca faz polling.
+- Resultado em cache por (liga, query) com validade; `fetch` em blocos de no máximo 10 ids.
+- `price(&mut self, league, &ItemText) -> Result<PriceResult, PriceError>`; `PriceResult` (`Serialize`) traz os preços
+  (valor + moeda), o total encontrado e o link da busca no site.
