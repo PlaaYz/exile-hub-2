@@ -48,6 +48,21 @@
      "id": "explicit.stat_2704225257",
      "text": "# to Spirit",
      "type": "explicit"
+    },
+    {
+     "id": "explicit.stat_3484657501",
+     "text": "# to Armour (Local)",
+     "type": "explicit"
+    },
+    {
+     "id": "explicit.stat_210067635",
+     "text": "#% increased Attack Speed (Local)",
+     "type": "explicit"
+    },
+    {
+     "id": "explicit.stat_809229260",
+     "text": "# to Armour",
+     "type": "explicit"
     }
    ]
   },

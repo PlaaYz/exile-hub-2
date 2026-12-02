@@ -78,9 +78,9 @@ fn happy_responses() -> Vec<Response> {
 fn stat_index_and_query() {
     let stats = StatIndex::from_json(STATS).unwrap();
     assert!(stats.len() >= 15);
-    assert_eq!(stats.match_line("+25% to Fire Resistance (implicit)"), Some(("implicit.stat_3372524247", 25.0)));
-    assert_eq!(stats.match_line("Adds 10 to 20 Physical Damage"), Some(("explicit.stat_1940865751", 15.0)));
-    assert_eq!(stats.match_line("Item Level: 80"), None);
+    assert_eq!(stats.match_line("+25% to Fire Resistance (implicit)", false), Some(("implicit.stat_3372524247", 25.0)));
+    assert_eq!(stats.match_line("Adds 10 to 20 Physical Damage", true), Some(("explicit.stat_1940865751", 15.0)));
+    assert_eq!(stats.match_line("Item Level: 80", false), None);
 
     let q = serde_json::to_value(build_query(&parse_item_text(RING).unwrap(), &stats)).unwrap();
     assert_eq!(q["query"]["type"], "Ruby Ring");
@@ -172,4 +172,56 @@ fn http_error_keeps_status() {
     let Err(PriceError::Http { status, body }) = c.price(LEAGUE, &parse_item_text(RING).unwrap()) else { panic!() };
     assert_eq!(status, 400);
     assert!(body.contains("Invalid query"));
+}
+
+#[test]
+fn local_mods_on_weapons_and_armour_only() {
+    let stats = StatIndex::from_json(STATS).unwrap();
+    let id = |text: &str| {
+        let q = serde_json::to_value(build_query(&parse_item_text(text).unwrap(), &stats)).unwrap();
+        q["query"]["stats"][0]["filters"][0]["id"].as_str().unwrap().to_owned()
+    };
+    // real ids: "# to Armour (Local)" = stat_3484657501, "# to Armour" = stat_809229260
+    assert_eq!(id("Item Class: Body Armours\nRarity: Rare\nX\nFull Plate\n--------\n+50 to Armour"), "explicit.stat_3484657501");
+    assert_eq!(id("Item Class: Rings\nRarity: Rare\nX\nIron Ring\n--------\n+50 to Armour"), "explicit.stat_809229260");
+    // no local variant: falls back to the plain text
+    assert_eq!(id("Item Class: Body Armours\nRarity: Rare\nX\nFull Plate\n--------\n+70 to maximum Life"), "explicit.stat_3299347043");
+}
+
+#[test]
+fn nothing_to_search_on_is_refused_without_a_request() {
+    let magic = parse_item_text("Item Class: Rings\nRarity: Magic\nIron Ring of the Unknown\n--------\nSome mod the index does not know").unwrap();
+    let (mut c, log) = client(happy_responses());
+    assert_eq!(c.price(LEAGUE, &magic), Err(PriceError::NoCriteria));
+    assert_eq!(PriceError::NoCriteria.to_string(), "nenhum mod reconhecido neste item");
+    // stats never loaded: a magic item has nothing either
+    let log2 = Log::default();
+    let mut bare = TradeClient::new(Fake { responses: happy_responses().into(), log: log2.clone() }, "exile-hub-2-test/0.1 (contact: test@example.invalid)");
+    let known = parse_item_text("Item Class: Rings\nRarity: Magic\nIron Ring of Life\n--------\n+70 to maximum Life").unwrap();
+    assert_eq!(bare.price(LEAGUE, &known), Err(PriceError::NoCriteria));
+    assert_eq!((log.borrow().len(), log2.borrow().len()), (0, 0));
+}
+
+#[test]
+fn failed_fetch_keeps_the_search() {
+    let mut responses = happy_responses();
+    responses.insert(1, Response { status: 503, headers: fetch_headers(), body: "busy".into() });
+    let (mut c, log) = client(responses);
+    let item = parse_item_text(RING).unwrap();
+    assert!(matches!(c.price(LEAGUE, &item), Err(PriceError::Http { status: 503, .. })));
+    let r = c.price(LEAGUE, &item).unwrap();
+    assert_eq!(r.total, 340);
+    let log = log.borrow();
+    assert_eq!(log.len(), 4);
+    assert_eq!(log.iter().filter(|(url, _)| url.contains("/search/")).count(), 1, "one search only");
+}
+
+#[test]
+fn bare_429_blocks_the_gate() {
+    let (mut c, log) = client(vec![Response { status: 429, headers: Vec::new(), body: String::new() }]);
+    let item = parse_item_text(RING).unwrap();
+    let Err(PriceError::RateLimited { wait }) = c.price(LEAGUE, &item) else { panic!("expected RateLimited") };
+    assert_eq!(wait, Duration::from_secs(10));
+    assert!(matches!(c.price(LEAGUE, &item), Err(PriceError::RateLimited { .. })));
+    assert_eq!(log.borrow().len(), 1);
 }

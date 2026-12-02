@@ -18,6 +18,14 @@ const FETCH_BLOCK: usize = 10;
 /// Listings fetched per search (2 fetch calls).
 const LISTINGS: usize = 20;
 const CACHE_TTL: Duration = Duration::from_secs(5 * 60);
+/// Block after a 429 that carried no rate limit headers (never retry on our own).
+const BLIND_429_WAIT: u64 = 10;
+/// Item classes whose mods are global even when a "(Local)" stat with the same text exists.
+// UNVERIFIED: pt-BR class names are guesses (only "Anéis" is seen in eh2-core tests); confirm by copying items with the client in Portuguese.
+const GLOBAL_CLASSES: [&str; 14] = [
+    "Rings", "Amulets", "Belts", "Jewels", "Charms", "Life Flasks", "Mana Flasks", "Quivers",
+    "Anéis", "Amuletos", "Cintos", "Joias", "Talismãs", "Aljavas",
+];
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum PriceError {
@@ -26,6 +34,8 @@ pub enum PriceError {
     Http { status: u16, body: String },
     Network(String),
     Json(String),
+    /// Nothing to search on (no base and no known mod): searching would return the cheapest items of the whole league.
+    NoCriteria,
 }
 
 impl fmt::Display for PriceError {
@@ -35,6 +45,7 @@ impl fmt::Display for PriceError {
             Self::Http { status, .. } => write!(f, "a trade respondeu HTTP {status}"),
             Self::Network(e) => write!(f, "erro de rede: {e}"),
             Self::Json(e) => write!(f, "resposta inesperada da trade: {e}"),
+            Self::NoCriteria => write!(f, "nenhum mod reconhecido neste item"),
         }
     }
 }
@@ -67,7 +78,10 @@ impl StatIndex {
         let mut map = HashMap::new();
         for g in data.result {
             for e in g.entries {
-                // a few texts have two ids (e.g. "# to Spirit"): keep the first, like the site's own list order
+                // Local mods carry " (Local)" in the text (seen in the real /data/stats, dec/2026), see `match_line`.
+                // UNVERIFIED: 26 explicit texts still have two ids with nothing telling them apart, e.g. "# to Spirit"
+                // (stat_3981240776 / stat_2704225257), "# to all Attributes", "#% increased Spirit". We keep the first.
+                // Confirm which id fits which item class in Exiled Exchange 2's renderer/public/data/en/stats.ndjson or on poe2db.
                 map.entry((g.id.clone(), e.text)).or_insert(e.id);
             }
         }
@@ -83,10 +97,12 @@ impl StatIndex {
     }
 
     /// A clipboard mod line -> (stat id, item value). None when it is not a known stat.
-    pub fn match_line(&self, line: &str) -> Option<(&str, f64)> {
+    /// `local`: the item is a weapon or armour piece, so "+# to Armour" means "+# to Armour (Local)" when that stat exists.
+    pub fn match_line(&self, line: &str, local: bool) -> Option<(&str, f64)> {
         let (group, text) = mod_group(line);
         let (template, values) = template(text);
-        let id = self.0.get(&(group.to_owned(), template))?;
+        let local_hit = local.then(|| self.0.get(&(group.to_owned(), format!("{template} (Local)")))).flatten();
+        let id = local_hit.or_else(|| self.0.get(&(group.to_owned(), template)))?;
         // "Adds 10 to 20" is filtered on the average of its numbers, like the trade site does
         let value = values.iter().sum::<f64>() / values.len().max(1) as f64;
         Some((id, value))
@@ -183,13 +199,15 @@ pub struct Sort {
 /// Uniques: name + base. Rares: base + every known mod. Magic: mods only (the base line carries affix names).
 pub fn build_query(item: &ItemText, stats: &StatIndex) -> SearchQuery {
     let unique = item.rarity == Rarity::Unique;
+    // shortcut: a missing class counts as local; the first mod section is not checked for weapon/armour properties
+    let local = !item.item_class.as_deref().is_some_and(|c| GLOBAL_CLASSES.contains(&c));
     let filters = if unique {
         Vec::new()
     } else {
         item.sections
             .iter()
             .flatten()
-            .filter_map(|line| stats.match_line(line))
+            .filter_map(|line| stats.match_line(line, local))
             .map(|(id, v)| StatFilter {
                 id: id.to_owned(),
                 // shortcut: negative values get no minimum; add a max filter if negative mods ever matter
@@ -279,6 +297,15 @@ pub struct TradeClient<T: Transport> {
     search_gate: RateGate,
     fetch_gate: RateGate,
     cache: HashMap<(String, String), (Instant, PriceResult)>,
+    /// Searches whose fetch did not finish: the next call goes straight to fetch instead of spending another search.
+    searches: HashMap<(String, String), (Instant, Search)>,
+}
+
+#[derive(Clone, Deserialize)]
+struct Search {
+    id: String,
+    result: Vec<String>,
+    total: u64,
 }
 
 impl<T: Transport> TradeClient<T> {
@@ -291,6 +318,7 @@ impl<T: Transport> TradeClient<T> {
             search_gate: RateGate::new(),
             fetch_gate: RateGate::new(),
             cache: HashMap::new(),
+            searches: HashMap::new(),
         }
     }
 
@@ -300,7 +328,11 @@ impl<T: Transport> TradeClient<T> {
     }
 
     pub fn price(&mut self, league: &str, item: &ItemText) -> Result<PriceResult, PriceError> {
-        let query = serde_json::to_string(&build_query(item, &self.stats)).map_err(|e| PriceError::Json(e.to_string()))?;
+        let query = build_query(item, &self.stats);
+        if query.query.name.is_none() && query.query.base.is_none() && query.query.stats.iter().all(|g| g.filters.is_empty()) {
+            return Err(PriceError::NoCriteria);
+        }
+        let query = serde_json::to_string(&query).map_err(|e| PriceError::Json(e.to_string()))?;
         let key = (league.to_owned(), query);
         if let Some((at, hit)) = self.cache.get(&key)
             && at.elapsed() < CACHE_TTL
@@ -308,17 +340,20 @@ impl<T: Transport> TradeClient<T> {
             return Ok(hit.clone());
         }
         let league_path = encode(league);
+        self.cache.retain(|_, (at, _)| at.elapsed() < CACHE_TTL);
+        self.searches.retain(|_, (at, _)| at.elapsed() < CACHE_TTL);
 
-        #[derive(Deserialize)]
-        struct Search {
-            id: String,
-            result: Vec<String>,
-            total: u64,
-        }
         // UNVERIFIED: the "poe2/" path segment is from SPEC 4.5; Exiled Exchange 2 builds it from its league id. Confirm in the site's network tab.
-        let url = format!("{SITE}/api/trade2/search/poe2/{league_path}");
-        let resp = send(&mut self.transport, &mut self.search_gate, &url, &self.user_agent, Some(&key.1))?;
-        let search: Search = serde_json::from_str(&resp).map_err(|e| PriceError::Json(e.to_string()))?;
+        let search = match self.searches.get(&key) {
+            Some((_, s)) => s.clone(),
+            None => {
+                let url = format!("{SITE}/api/trade2/search/poe2/{league_path}");
+                let resp = send(&mut self.transport, &mut self.search_gate, &url, &self.user_agent, Some(&key.1))?;
+                let search: Search = serde_json::from_str(&resp).map_err(|e| PriceError::Json(e.to_string()))?;
+                self.searches.insert(key.clone(), (Instant::now(), search.clone()));
+                search
+            }
+        };
 
         #[derive(Deserialize)]
         struct Fetch {
@@ -352,7 +387,7 @@ impl<T: Transport> TradeClient<T> {
 
         let result = PriceResult { prices, total: search.total, url: format!("{SITE}/trade2/search/poe2/{league_path}/{}", encode(&search.id)) };
         if complete {
-            self.cache.retain(|_, (at, _)| at.elapsed() < CACHE_TTL);
+            self.searches.remove(&key);
             self.cache.insert(key, (Instant::now(), result.clone()));
         }
         Ok(result)
@@ -371,8 +406,13 @@ fn send<T: Transport>(transport: &mut T, gate: &mut RateGate, url: &str, ua: &st
     gate.update(|name| resp.header(name), now);
     match resp.status {
         200..=299 => Ok(resp.body),
-        // no Retry-After learned: still never retry on our own, tell the app to wait a bit
-        429 => Err(PriceError::RateLimited { wait: gate.wait(now).max(Duration::from_secs(1)) }),
+        429 => {
+            // no rate limit headers: block the gate ourselves so the next call does not go out
+            if gate.wait(now).is_zero() {
+                gate.update(|name| (name == "Retry-After").then(|| BLIND_429_WAIT.to_string()), now);
+            }
+            Err(PriceError::RateLimited { wait: gate.wait(now) })
+        }
         status => Err(PriceError::Http { status, body: resp.body.chars().take(300).collect() }),
     }
 }
