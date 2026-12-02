@@ -18,8 +18,8 @@ exile-hub-2/
 ├── data/               # rotas, tiers e bosses em JSON com `game_version` (cada módulo cuida do seu)
 └── crates/
     ├── eh2-core/           # FASE 1 — contratos + leitor de log  (pronto)
-    ├── eh2-campaign/       # FASE 2 — rota atos + interlúdios
-    ├── eh2-price-check/    # FASE 2 — trade2 API
+    ├── eh2-campaign/       # FASE 2 — rota atos + interlúdios  (pronto)
+    ├── eh2-price-check/    # FASE 2 — trade2 API  (pronto)
     ├── eh2-builds/         # FASE 3 — import PoB (PoE 2)
     ├── eh2-endgame/        # FASE 3 — Atlas, waystones, tiers
     ├── eh2-bosses/         # FASE 3 — pinnacles + sessões
