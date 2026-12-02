@@ -1,0 +1,9 @@
+[package]
+name = "eh2-campaign"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+eh2-core = { path = "../eh2-core" }
+serde.workspace = true
+serde_json.workspace = true

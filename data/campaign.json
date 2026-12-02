@@ -1,0 +1,807 @@
+{
+ "game_version": "poe2_production/tags/4.5.0b",
+ "acts": [
+  {
+   "act": 1,
+   "name": "Ato 1",
+   "zones": [
+    {
+     "area_id": "G1_1",
+     "name": "The Riverbank",
+     "level": 1,
+     "steps": [
+      "Falar com o Wounded Man e equipar a arma inicial",
+      "Matar The Bloated Miller"
+     ]
+    },
+    {
+     "area_id": "G1_2",
+     "name": "Clearfell",
+     "level": 2,
+     "steps": [
+      "Matar Beira of the Rotten Pack (+10% de resistência a frio)",
+      "Na cidade, falar com Renly (gema de suporte)"
+     ]
+    },
+    {
+     "area_id": "G1_3",
+     "name": "Mud Burrow",
+     "level": 3,
+     "steps": [
+      "Opcional: matar The Devourer (gema de habilidade)"
+     ]
+    },
+    {
+     "area_id": "G1_4",
+     "name": "The Grelwood",
+     "level": 4,
+     "steps": [
+      "Pegar o waypoint",
+      "Encontrar a Una",
+      "Opcional: matar Gerung (gema de habilidade)",
+      "Depois da Red Vale: ativar os 3 Runic Seals e falar com a Una"
+     ]
+    },
+    {
+     "area_id": "G1_5",
+     "name": "The Red Vale",
+     "level": 5,
+     "steps": [
+      "Pegar o waypoint",
+      "Achar os 3 Obelisks of Rust",
+      "Matar The Rust King (gema de habilidade)"
+     ]
+    },
+    {
+     "area_id": "G1_6",
+     "name": "The Grim Tangle",
+     "level": 6,
+     "steps": [
+      "Pegar o waypoint",
+      "Opcional: matar Ervig, the Rotted Druid (gema de suporte)"
+     ]
+    },
+    {
+     "area_id": "G1_7",
+     "name": "Cemetery of the Eternals",
+     "level": 7,
+     "steps": [
+      "Falar com Lachlann the Lost",
+      "Juntar as 2 partes da chave (Mausoleum e Tomb)",
+      "Matar Lachlann (anel e gema de habilidade)"
+     ]
+    },
+    {
+     "area_id": "G1_8",
+     "name": "Mausoleum of the Praetor",
+     "level": 8,
+     "steps": [
+      "Pegar a parte da chave do Draven"
+     ]
+    },
+    {
+     "area_id": "G1_9",
+     "name": "Tomb of the Consort",
+     "level": 9,
+     "steps": [
+      "Pegar a parte da chave da Asinia"
+     ]
+    },
+    {
+     "area_id": "G1_11",
+     "name": "Hunting Grounds",
+     "level": 10,
+     "steps": [
+      "Pegar o waypoint",
+      "Matar The Crowbell (+2 pontos de passiva)"
+     ]
+    },
+    {
+     "area_id": "G1_12",
+     "name": "Freythorn",
+     "level": 11,
+     "steps": [
+      "Pegar o waypoint",
+      "Ativar os 3 altares de ritual",
+      "Matar The King in the Mists (+30 de Spirit e gema de Spirit)"
+     ]
+    },
+    {
+     "area_id": "G1_13_1",
+     "name": "Ogham Farmlands",
+     "level": 12,
+     "steps": [
+      "Pegar o waypoint",
+      "Achar o alaúde da Una e entregar (+2 pontos de passiva)"
+     ]
+    },
+    {
+     "area_id": "G1_13_2",
+     "name": "Ogham Village",
+     "level": 13,
+     "steps": [
+      "Matar The Executioner (gema de suporte)",
+      "Usar a Smithing House (bancada de salvage)",
+      "Puxar a alavanca e falar com Leitis"
+     ]
+    },
+    {
+     "area_id": "G1_14",
+     "name": "The Manor Ramparts",
+     "level": 14,
+     "steps": []
+    },
+    {
+     "area_id": "G1_15",
+     "name": "Ogham Manor",
+     "level": 15,
+     "steps": [
+      "Matar Candlemass (+20 de vida máxima)",
+      "Matar Geonor (chefe do ato)"
+     ]
+    }
+   ]
+  },
+  {
+   "act": 2,
+   "name": "Ato 2",
+   "zones": [
+    {
+     "area_id": "G2_1",
+     "name": "Vastiri Outskirts",
+     "level": 16,
+     "steps": [
+      "Falar com The Hooded One",
+      "Matar Rathbreaker",
+      "Falar com Zarka (gema de habilidade)"
+     ]
+    },
+    {
+     "area_id": "G2_3a",
+     "name": "The Halani Gates",
+     "level": 20,
+     "steps": [
+      "Primeira visita: falar com a Sekhema Asala e voltar à caravana"
+     ]
+    },
+    {
+     "area_id": "G2_10_1",
+     "name": "Mawdun Quarry",
+     "level": 17,
+     "steps": [
+      "Opcional: Faridun War Cache (Artificer's Orb)"
+     ]
+    },
+    {
+     "area_id": "G2_10_2",
+     "name": "Mawdun Mine",
+     "level": 18,
+     "steps": [
+      "Matar Rudja (gema de habilidade)",
+      "Soltar o Risu da jaula"
+     ]
+    },
+    {
+     "area_id": "G2_2",
+     "name": "Traitor's Passage",
+     "level": 19,
+     "steps": [
+      "Abrir a porta do Ancient Seal",
+      "Opcional: matar Balbala (gema de habilidade e Barya)"
+     ]
+    },
+    {
+     "area_id": "G2_3",
+     "name": "The Halani Gates",
+     "level": 20,
+     "steps": [
+      "Chamar a Asala para abrir o portão",
+      "Matar Jamanra (primeiro encontro)"
+     ]
+    },
+    {
+     "area_id": "G2_5_1",
+     "name": "Mastodon Badlands",
+     "level": 21,
+     "steps": [
+      "Achar o Well of Souls",
+      "Opcional: Shrine of Bones (gema de suporte)"
+     ]
+    },
+    {
+     "area_id": "G2_5_2",
+     "name": "The Bone Pits",
+     "level": 22,
+     "steps": [
+      "Pegar a Sun Clan Relic das hienas",
+      "Matar Iktab e Ekbab (Mastodon Tusks)"
+     ]
+    },
+    {
+     "area_id": "G2_4_1",
+     "name": "Keth",
+     "level": 23,
+     "steps": [
+      "Pegar a Kabala Clan Relic das cobras",
+      "Matar Kabala, Constrictor Queen (+2 pontos de passiva)"
+     ]
+    },
+    {
+     "area_id": "G2_4_2",
+     "name": "The Lost City",
+     "level": 24,
+     "steps": [
+      "Opcional: Golden Tomb (gema de Spirit)"
+     ]
+    },
+    {
+     "area_id": "G2_4_3",
+     "name": "Buried Shrines",
+     "level": 25,
+     "steps": [
+      "Opcional: Choose Offering (anel de resistência)"
+     ]
+    },
+    {
+     "area_id": "G2_6",
+     "name": "Valley of the Titans",
+     "level": 26,
+     "steps": [
+      "Pegar o waypoint",
+      "Achar os 3 Ancient Seals",
+      "Pegar o medalhão no Relic Altar (+1 slot de charm)"
+     ]
+    },
+    {
+     "area_id": "G2_7",
+     "name": "The Titan Grotto",
+     "level": 27,
+     "steps": [
+      "Matar Zalmarath, the Colossus (Flame Ruby)"
+     ]
+    },
+    {
+     "area_id": "G2_8",
+     "name": "Deshar",
+     "level": 28,
+     "steps": [
+      "Pegar a carta do Fallen Dekhara (+2 pontos de passiva) e entregar ao Shambrin"
+     ]
+    },
+    {
+     "area_id": "G2_9_1",
+     "name": "Path of Mourning",
+     "level": 29,
+     "steps": []
+    },
+    {
+     "area_id": "G2_9_2",
+     "name": "The Spires of Deshar",
+     "level": 30,
+     "steps": [
+      "Usar o santuário das Sisters of Garukhan (+10% de resistência a raio)",
+      "Matar Tor Gul"
+     ]
+    },
+    {
+     "area_id": "G2_13",
+     "name": "Trial of the Sekhemas",
+     "level": 22,
+     "steps": [
+      "Com a Barya certa, completar o trial (1ª ascendência)"
+     ]
+    },
+    {
+     "area_id": "G2_12",
+     "name": "Dreadnought",
+     "level": 31,
+     "steps": [
+      "Matar Jamanra, the Abomination (chefe do ato)"
+     ]
+    }
+   ]
+  },
+  {
+   "act": 3,
+   "name": "Ato 3",
+   "zones": [
+    {
+     "area_id": "G3_1",
+     "name": "Sandswept Marsh",
+     "level": 33,
+     "steps": [
+      "Falar com The Hooded One",
+      "Opcional: matar Rootdredge (gema de habilidade)"
+     ]
+    },
+    {
+     "area_id": "",
+     "name": "Jungle Ruins",
+     "level": 34,
+     "steps": [
+      "Pegar o waypoint",
+      "Matar Mighty Silverfist (+2 pontos de passiva)",
+      "Depois: pôr a Large Soul Core no Stone Altar para abrir a Matlan Waterways"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "The Venom Crypts",
+     "level": 35,
+     "steps": [
+      "Pegar o Orok Poison e escolher a bênção do Servi"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Infested Barrens",
+     "level": 35,
+     "steps": [
+      "Pegar o waypoint"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Chimeral Wetlands",
+     "level": 36,
+     "steps": [
+      "Pegar o waypoint",
+      "Matar Xyclucian, the Chimera (Inscribed Ultimatum)",
+      "Usar o Inscribed Ultimatum no Trial of Chaos (2ª ascendência)"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Jiquani's Machinarium",
+     "level": 37,
+     "steps": [
+      "Juntar as soul cores",
+      "Matar Blackjaw, the Remnant (Flame Core, +10% de resistência a fogo)"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Jiquani's Sanctum",
+     "level": 38,
+     "steps": [
+      "Pôr as soul cores médias",
+      "Matar Zicoatl, Warden of the Core"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "The Matlan Waterways",
+     "level": 39,
+     "steps": [
+      "Chegar ao fim e energizar o Vaal Beacon"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "The Azak Bog",
+     "level": 40,
+     "steps": [
+      "Pegar o waypoint",
+      "Matar Ignagduk, the Bog Witch (+30 de Spirit e gema de Spirit)"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "The Drowned City",
+     "level": 40,
+     "steps": [
+      "Pegar os waypoints"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "The Molten Vault",
+     "level": 41,
+     "steps": [
+      "Matar Mektul, the Forgemaster (Reforging Bench e gema de habilidade)"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Apex of Filth",
+     "level": 41,
+     "steps": [
+      "Pegar o waypoint",
+      "Matar The Queen of Filth (Temple Door Idol)"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Temple of Kopec",
+     "level": 42,
+     "steps": [
+      "Matar Ketzuli, High Priest of the Sun"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "G3_14",
+     "name": "Utzaal",
+     "level": 43,
+     "steps": [
+      "Matar Viper Napuatzi",
+      "Pegar o Sacrificial Heart dos Vaal Goliaths"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Aggorat",
+     "level": 44,
+     "steps": [
+      "Pôr o Sacrificial Heart no altar (+2 pontos de passiva)"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "G3_17",
+     "name": "The Black Chambers",
+     "level": 45,
+     "steps": [
+      "Matar Doryani, Royal Thaumaturge (chefe do ato)"
+     ],
+     "verified": false
+    }
+   ]
+  },
+  {
+   "act": 4,
+   "name": "Ato 4",
+   "zones": [
+    {
+     "area_id": "G4_3_1",
+     "name": "Whakapanu Island",
+     "level": 46,
+     "steps": [
+      "Pegar o pedaço do Torn Map"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "G4_3_2",
+     "name": "Singing Caverns",
+     "level": 47,
+     "steps": [
+      "Pegar o waypoint",
+      "Matar Diamora, Song of Death"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "G4_7",
+     "name": "Shrike Island",
+     "level": 46,
+     "steps": [
+      "Pegar o pedaço do Torn Map",
+      "Matar Scourge of the Skies"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "G4_5_1",
+     "name": "Abandoned Prison",
+     "level": 46,
+     "steps": [
+      "Pegar o waypoint",
+      "Pegar a Chapel Key e matar Forael"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Solitary Confinement",
+     "level": 47,
+     "steps": [
+      "Matar The Prisoner"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "G4_1_1",
+     "name": "Isle of Kin",
+     "level": 46,
+     "steps": [
+      "Pegar o pedaço do Torn Map",
+      "Matar Mimok"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "G4_1_2",
+     "name": "Volcanic Warrens",
+     "level": 47,
+     "steps": [
+      "Pegar o waypoint",
+      "Matar Krutog, Lord of Kin"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "G4_4_1",
+     "name": "Eye of Hinekora",
+     "level": 46,
+     "steps": [
+      "Pegar o waypoint",
+      "Libertar o Matiki",
+      "Falar com Navali no Silent Hall (+5% de mana máxima)"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "G4_4_2",
+     "name": "Halls of the Dead",
+     "level": 47,
+     "steps": [
+      "Fazer os 3 testes e escolher a tatuagem",
+      "Matar Yama the White"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Trial of the Ancestors",
+     "level": 51,
+     "steps": [
+      "Falar com Navali e Hinekora (+2 pontos de passiva)"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "G4_2_1",
+     "name": "Kedge Bay",
+     "level": 46,
+     "steps": [
+      "Pegar o waypoint",
+      "Pegar o pedaço do Torn Map"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "G4_2_2",
+     "name": "Journey's End",
+     "level": 47,
+     "steps": [
+      "Matar Captain Hartlin",
+      "Matar Omniphobia, Fear Manifest",
+      "Na cidade, falar com Tujen (+2 pontos de passiva)"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "G4_13",
+     "name": "Plunder's Point",
+     "level": 53,
+     "steps": [
+      "Abre depois de entregar os 4 pedaços do Torn Map ao Makoru"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "G4_8b",
+     "name": "Arastas",
+     "level": 52,
+     "steps": [
+      "Pegar o waypoint",
+      "Matar Torvian, Hand of the Saviour"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "G4_10",
+     "name": "The Excavation",
+     "level": 52,
+     "steps": [
+      "Matar Benedictus, First Herald of Utopia"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Ngakanu",
+     "level": 53,
+     "steps": [],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Heart of the Tribe",
+     "level": 53,
+     "steps": [
+      "Matar Tavakai, the Chieftain (chefe do ato)",
+      "Falar com The Hooded One para liberar os interlúdios"
+     ],
+     "verified": false
+    }
+   ]
+  },
+  {
+   "act": 5,
+   "name": "Interlúdios",
+   "zones": [
+    {
+     "area_id": "",
+     "name": "Ashen Forest",
+     "level": 54,
+     "steps": [
+      "Ancient Monument (gema de habilidade)"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Kriar Village",
+     "level": 54,
+     "steps": [
+      "Matar Lythara, the Wayward Spear (+40 de Spirit e gema de Spirit)"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Glacial Tarn",
+     "level": 55,
+     "steps": [
+      "Matar Rakkar, the Frozen Talon"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Howling Caves",
+     "level": 55,
+     "steps": [
+      "Matar The Abominable Yeti e levar as Icy Tusks à Hilda (+2 pontos de passiva)"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Kriar Peaks",
+     "level": 56,
+     "steps": [
+      "Falar com Elder Madox (item único)"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Etched Ravine",
+     "level": 56,
+     "steps": [
+      "Matar Stormgore, the Guardian"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "P3_7",
+     "name": "The Cuachic Vault",
+     "level": 56,
+     "steps": [
+      "Matar Zolin e Zelina"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Scorched Farmlands",
+     "level": 54,
+     "steps": [
+      "Pegar o waypoint"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Stones of Serle",
+     "level": 54,
+     "steps": [
+      "Ativar os 6 Runed Megaliths"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "The Blackwood",
+     "level": 55,
+     "steps": [],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Holten",
+     "level": 55,
+     "steps": [
+      "Matar Sigbert e Godwin"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Wolvenhold",
+     "level": 56,
+     "steps": [
+      "Matar Oswin, the Dread Warden e pegar o Warden's Ledger (+2 pontos de passiva)"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "P1_6",
+     "name": "Holten Estate",
+     "level": 56,
+     "steps": [
+      "Matar Thane Wulfric e Lady Elswyth"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "The Khari Crossing",
+     "level": 54,
+     "steps": [
+      "Matar Akthi e Anundr e falar com o Risu (+2 pontos de passiva)"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Pools of Khatal",
+     "level": 55,
+     "steps": [
+      "Pegar o waypoint"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Sel Khari Sanctuary",
+     "level": 55,
+     "steps": [
+      "Matar Elzarah, the Cobra Lord"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "The Galai Gates",
+     "level": 56,
+     "steps": [],
+     "verified": false
+    },
+    {
+     "area_id": "",
+     "name": "Qimah",
+     "level": 56,
+     "steps": [
+      "Escolher uma bênção no Orbala's Pillar"
+     ],
+     "verified": false
+    },
+    {
+     "area_id": "P2_7",
+     "name": "Qimah Reservoir",
+     "level": 56,
+     "steps": [
+      "Matar Azmadi, the Faridun Prince"
+     ],
+     "verified": false
+    }
+   ]
+  }
+ ]
+}

@@ -51,6 +51,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "eh2-campaign"
+version = "0.1.0"
+dependencies = [
+ "eh2-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "eh2-core"
 version = "0.1.0"
 dependencies = [

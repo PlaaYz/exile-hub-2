@@ -178,7 +178,8 @@ erros são `enum` próprios do crate (sem `anyhow`); tipos que vão pra UI deriv
 
 - Dados em `data/campaign.json`: `{ "game_version": "...", "acts": [ { "act", "name", "zones": [ { "area_id", "name", "level", "steps": [..] } ] } ] }`.
   Cada zona traz o `area_id` do log (`G1_1`), o nome que aparece no `[SCENE] Set Source`, o nível da área e os passos em pt-BR.
-  Zona ainda não conferida leva `"verified": false`.
+  Zona ainda não conferida leva `"verified": false`. `area_id` pode vir vazio quando nenhuma fonte deu o id:
+  aí a zona é achada pelo nome da cena (`AreaEntered`). Os interlúdios ficam em `"act": 5` (número escolhido por nós).
 - `Route::from_json(&str) -> Result<Route, CampaignError>`; o app passa o texto (embutido ou baixado), o crate não lê arquivo sozinho.
 - `CampaignTracker::new(route)` implementa `eh2_core::Module` (id `"campaign"`). Usa `AreaGenerated` (zona e nível da área),
   `AreaEntered` (nome), `LevelUp` (nível do personagem). Cidade e hideout não mudam a zona atual da rota.
