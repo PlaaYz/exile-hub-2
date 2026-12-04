@@ -49,7 +49,8 @@ data/               rotas, tiers e bosses em JSON com campo `game_version`
 6. Não mexer no Exile Hub do PoE 1 (`F:\exile-hub`), que é outro projeto.
 
 ## Fatos do ambiente
-- O PoE 2 está instalado neste PC pela Steam. Log: `C:\Program Files (x86)\Steam\steamapps\common\Path of Exile 2\logs\Client.txt`.
+- O PoE 2 está instalado neste PC pela Steam em `D:\SteamLibrary\steamapps\common\Path of Exile 2` (log atual em `logs\Client.txt`).
+  A pasta do Steam padrão no C: só guarda logs antigos de junho/2026; sem caminho escolhido, o app usa o log mais recente.
 - Para conferir formato de log, rode o replay em vez de chutar: `cargo run -p eh2-core --example tail -- --replay`.
 - O log deste PC vai só até o ato 3, o cliente está em inglês e não tem whisper. O que falta confirmar está na seção 5 do SPEC.md.
 - Nos testes, troque nomes de personagem e IPs reais por `Exile` e `1.2.3.4`.
