@@ -121,12 +121,44 @@ fn pinnacle_arenas_belong_to_bosses() {
         &mut t,
         &[
             generated("23:00:00", 65, "HideoutFelled", 1),
-            generated("23:01:00", 80, "MapUberBoss_IronCitadel", 4),
+            generated("23:01:00", 74, "MapUberBoss_Monolith", 4),
             death("23:02:00"),
+            generated("23:03:00", 65, "HideoutFelled", 1),
+            generated("23:04:00", 79, "MapUberBoss_Ritual_Quest", 5),
         ],
     );
     let s = t.state();
     assert!(s.current.is_none() && s.history.is_empty());
+}
+
+#[test]
+fn citadel_is_a_map_session() {
+    let mut t = tracker();
+    feed(
+        &mut t,
+        &[
+            generated("23:00:00", 65, "HideoutFelled", 1),
+            generated("23:01:00", 80, "MapUberBoss_IronCitadel", 4),
+            death("23:02:00"),
+            generated("23:03:00", 65, "HideoutFelled", 1),
+        ],
+    );
+    let cur = t.state().current.unwrap();
+    assert_eq!(cur.name.as_deref(), Some("The Iron Citadel"));
+    assert_eq!((cur.deaths, cur.duration_secs, cur.tier), (1, 120, Some(16)));
+}
+
+#[test]
+fn clock_going_back_never_gives_negative_duration() {
+    let mut t = tracker();
+    feed(&mut t, &[generated("23:00:00", 70, "MapSump", 4), death("22:00:00")]);
+    assert_eq!(t.state().current.map(|c| c.duration_secs), Some(0));
+}
+
+#[test]
+fn verified_defaults_to_false() {
+    let d = EndgameData::from_json(r#"{"game_version":"x","tiers":[{"tier":1,"area_level":65}],"maps":[{"id":"MapA","name":"A"}]}"#).unwrap();
+    assert!(!d.tiers[0].verified && !d.maps[0].verified);
 }
 
 // Exiled-Exchange-2 renderer/specs/Parser/items.ts fixture `RareMap` (lines 777-800), advanced copy (Ctrl+Alt+C).

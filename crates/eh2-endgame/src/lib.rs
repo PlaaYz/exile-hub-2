@@ -14,7 +14,7 @@ pub struct EndgameData {
 pub struct TierLevel {
     pub tier: u8,
     pub area_level: u32,
-    #[serde(default = "verified_default")]
+    #[serde(default)] // missing = not seen in a real log
     pub verified: bool,
 }
 
@@ -23,13 +23,10 @@ pub struct MapInfo {
     /// Id from `Generating level N area "..."`.
     pub id: String,
     pub name: String,
-    #[serde(default = "verified_default")]
+    #[serde(default)] // missing = not seen in a real log
     pub verified: bool,
 }
 
-fn verified_default() -> bool {
-    true
-}
 
 #[derive(Debug)]
 pub enum EndgameError {
@@ -216,8 +213,8 @@ impl MapTracker {
 
     fn is_map(&self, area_id: &str, kind: &AreaKind) -> bool {
         // AreaKind::Map covers `Map*` ids; the data file is a fallback while classify is unconfirmed.
-        // Pinnacle arenas (`MapUberBoss_*`) belong to eh2-bosses.
-        !area_id.starts_with("MapUberBoss_") && (*kind == AreaKind::Map || self.data.map(area_id).is_some())
+        // Citadels are Atlas maps; the other `MapUberBoss_*` are pinnacle arenas of eh2-bosses.
+        (!area_id.starts_with("MapUberBoss_") || area_id.contains("Citadel")) && (*kind == AreaKind::Map || self.data.map(area_id).is_some())
     }
 }
 
@@ -235,7 +232,7 @@ impl Module for MapTracker {
                     if let Some(s) = &mut self.current
                         && !self.left_map
                     {
-                        s.duration_secs = now - s.started.seconds();
+                        s.duration_secs = (now - s.started.seconds()).max(0); // PC clock may go back
                         self.left_map = true;
                     }
                     return;
@@ -284,7 +281,7 @@ impl Module for MapTracker {
         if let Some(s) = &mut self.current
             && !self.left_map
         {
-            s.duration_secs = now - s.started.seconds();
+            s.duration_secs = (now - s.started.seconds()).max(0); // PC clock may go back
         }
     }
 }

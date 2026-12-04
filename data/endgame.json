@@ -3,7 +3,7 @@
  "sources": {
   "tiers": "https://poe2db.tw/us/Waystones (nivel = 64 + tier)",
   "maps": "https://repoe-fork.github.io/poe2/world_areas.json (dados extraidos do jogo, 0.5.5.10); MapSavanna conferido tambem em https://poe2db.tw/us/Savannah",
-  "verified": "false = conferido so nas fontes acima, nunca visto num Client.txt; MapUberBoss_* sao arenas do eh2-bosses"
+  "verified": "false = conferido so nas fontes acima, nunca visto num Client.txt; Citadels (MapUberBoss_*Citadel*) sao mapas, os outros MapUberBoss_* sao arenas do eh2-bosses"
  },
  "tiers": [
   {
@@ -321,6 +321,41 @@
   {
    "id": "MapVoidReliquary",
    "name": "The Reliquary Vault",
+   "verified": false
+  },
+  {
+   "id": "MapUberBoss_IronCitadel",
+   "name": "The Iron Citadel",
+   "verified": false
+  },
+  {
+   "id": "MapUberBoss_CopperCitadel",
+   "name": "The Copper Citadel",
+   "verified": false
+  },
+  {
+   "id": "MapUberBoss_StoneCitadel",
+   "name": "The Stone Citadel",
+   "verified": false
+  },
+  {
+   "id": "MapUberBoss_JadeCitadel",
+   "name": "The Jade Isles",
+   "verified": false
+  },
+  {
+   "id": "MapUberBoss_IronCitadel_Quest",
+   "name": "Western Enigma Chamber",
+   "verified": false
+  },
+  {
+   "id": "MapUberBoss_CopperCitadel_Quest",
+   "name": "The Copper Citadel",
+   "verified": false
+  },
+  {
+   "id": "MapUberBoss_StoneCitadel_Quest",
+   "name": "Eastern Enigma Chamber",
    "verified": false
   }
  ]
