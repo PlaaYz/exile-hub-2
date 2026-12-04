@@ -1,0 +1,159 @@
+//! Lógica do app que não depende da janela: configurações, dados embutidos com override,
+//! User-Agent e relatório de bug.
+use std::path::Path;
+
+use eh2_bosses::Bosses;
+use eh2_campaign::Route;
+use eh2_core::{GameEvent, LogRecord};
+use eh2_endgame::EndgameData;
+use serde::{Deserialize, Serialize};
+
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const RECENT_EVENTS: usize = 50;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// Pasta do jogo ou o próprio Client.txt; vazio = procurar sozinho.
+    pub log_path: String,
+    pub league: String,
+    /// Vai no User-Agent da trade (exigência da GGG). Começa vazio: nenhum contato fixo no código.
+    pub contact: String,
+    pub shortcut: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { log_path: String::new(), league: String::new(), contact: String::new(), shortcut: "Ctrl+D".into() }
+    }
+}
+
+impl Settings {
+    /// Arquivo ausente ou inválido = padrão (o usuário não perde a janela por causa de um JSON quebrado).
+    pub fn load(path: &Path) -> Self {
+        std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    }
+}
+
+/// `ExileHub2/<versão> (contato: <contato>)`; sem contato, só nome e versão (a trade não é chamada nesse caso).
+pub fn user_agent(contact: &str) -> String {
+    match contact.trim() {
+        "" => format!("ExileHub2/{APP_VERSION}"),
+        c => format!("ExileHub2/{APP_VERSION} (contato: {c})"),
+    }
+}
+
+/// Um arquivo de dados: o texto embutido no binário e de onde veio.
+pub struct Loaded<T> {
+    pub value: T,
+    pub overridden: bool,
+}
+
+/// `<dir>/<nome>` vale se carregar sem erro; senão fica o embutido.
+pub fn load_data<T, E: std::fmt::Display>(
+    dir: &Path,
+    name: &str,
+    embedded: &str,
+    parse: fn(&str) -> Result<T, E>,
+) -> Result<Loaded<T>, String> {
+    if let Some(v) = std::fs::read_to_string(dir.join(name)).ok().and_then(|t| parse(&t).ok()) {
+        return Ok(Loaded { value: v, overridden: true });
+    }
+    parse(embedded).map(|value| Loaded { value, overridden: false }).map_err(|e| format!("{name} embutido: {e}"))
+}
+
+pub const CAMPAIGN_JSON: &str = include_str!("../../../../data/campaign.json");
+pub const ENDGAME_JSON: &str = include_str!("../../../../data/endgame.json");
+pub const BOSSES_JSON: &str = include_str!("../../../../data/bosses.json");
+
+pub struct GameData {
+    pub route: Route,
+    pub endgame: EndgameData,
+    pub bosses: Bosses,
+    /// (arquivo, game_version, veio do override)
+    pub versions: Vec<(String, String, bool)>,
+}
+
+pub fn load_all(dir: &Path) -> Result<GameData, String> {
+    let c = load_data(dir, "campaign.json", CAMPAIGN_JSON, Route::from_json)?;
+    let e = load_data(dir, "endgame.json", ENDGAME_JSON, EndgameData::from_json)?;
+    let b = load_data(dir, "bosses.json", BOSSES_JSON, Bosses::from_json)?;
+    let versions = vec![
+        ("campaign.json".into(), c.value.game_version.clone(), c.overridden),
+        ("endgame.json".into(), e.value.game_version.clone(), e.overridden),
+        ("bosses.json".into(), b.value.game_version.clone(), b.overridden),
+    ];
+    Ok(GameData { route: c.value, endgame: e.value, bosses: b.value, versions })
+}
+
+/// Texto do relatório: versão do app, versão de cada dado e os últimos eventos reconhecidos, sem whisper.
+pub fn bug_report<'a>(versions: &[(String, String, bool)], records: impl IntoIterator<Item = &'a LogRecord>) -> String {
+    let mut out = format!("Exile Hub 2 — relatório de bug\nVersão do app: {APP_VERSION}\n\nDados:\n");
+    for (name, version, overridden) in versions {
+        out += &format!("  {name}: {version}{}\n", if *overridden { " (cópia local)" } else { "" });
+    }
+    let events: Vec<&LogRecord> = records.into_iter().filter(|r| !matches!(r.event, GameEvent::Whisper { .. })).collect();
+    let skip = events.len().saturating_sub(RECENT_EVENTS);
+    out += &format!("\nÚltimos eventos do log ({}):\n", events.len() - skip);
+    for r in &events[skip..] {
+        out += &serde_json::to_string(r).unwrap_or_default();
+        out.push('\n');
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eh2_core::{LogTime, WhisperDirection};
+
+    fn rec(event: GameEvent) -> LogRecord {
+        LogRecord { time: LogTime { year: 2026, month: 6, day: 1, hour: 10, minute: 0, second: 0 }, pid: 1, event }
+    }
+
+    #[test]
+    fn embedded_data_parses() {
+        let d = load_all(Path::new("this-dir-does-not-exist")).unwrap();
+        assert!(d.versions.iter().all(|(_, v, o)| !v.is_empty() && !o));
+    }
+
+    #[test]
+    fn invalid_override_falls_back_to_embedded() {
+        let dir = std::env::temp_dir().join(format!("eh2-app-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("campaign.json"), "{ quebrado").unwrap();
+        let mut valid: serde_json::Value = serde_json::from_str(BOSSES_JSON).unwrap();
+        valid["game_version"] = "teste-local".into();
+        std::fs::write(dir.join("bosses.json"), valid.to_string()).unwrap();
+        let d = load_all(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let d = d.unwrap();
+        assert!(!d.versions[0].2, "override inválido não vale");
+        assert_eq!(d.route.game_version, Route::from_json(CAMPAIGN_JSON).unwrap().game_version);
+        assert_eq!((d.versions[2].1.as_str(), d.versions[2].2), ("teste-local", true));
+    }
+
+    #[test]
+    fn user_agent_with_and_without_contact() {
+        assert_eq!(user_agent(""), format!("ExileHub2/{APP_VERSION}"));
+        assert_eq!(user_agent("  "), format!("ExileHub2/{APP_VERSION}"));
+        assert_eq!(user_agent(" exile@example.com "), format!("ExileHub2/{APP_VERSION} (contato: exile@example.com)"));
+    }
+
+    #[test]
+    fn bug_report_drops_whispers_and_keeps_last_50() {
+        let mut recs: Vec<LogRecord> = (1..=60).map(|l| rec(GameEvent::LevelUp { character: "Exile".into(), class: "Sorceress".into(), level: l })).collect();
+        recs.push(rec(GameEvent::Whisper { direction: WhisperDirection::From, from: "Outro".into(), message: "segredo".into() }));
+        let text = bug_report(&[("campaign.json".into(), "4.5.0b".into(), false)], &recs);
+        assert!(text.contains(APP_VERSION) && text.contains("campaign.json: 4.5.0b"));
+        assert!(!text.contains("segredo") && !text.contains("whisper"));
+        assert!(text.contains("Últimos eventos do log (50)"));
+        assert!(text.contains("\"level\":60") && !text.contains("\"level\":10}"));
+    }
+
+    #[test]
+    fn settings_default_and_broken_file() {
+        let s = Settings::load(Path::new("nao-existe.json"));
+        assert_eq!((s.shortcut.as_str(), s.contact.as_str()), ("Ctrl+D", ""));
+    }
+}

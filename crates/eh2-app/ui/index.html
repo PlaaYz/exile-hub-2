@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Exile Hub 2</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <strong>Exile Hub 2</strong>
+      <nav role="tablist">
+        <button role="tab" data-tab="campanha">Campanha</button>
+        <button role="tab" data-tab="preco">Price check</button>
+        <button role="tab" data-tab="builds">Builds</button>
+        <button role="tab" data-tab="endgame">Endgame</button>
+        <button role="tab" data-tab="bosses">Bosses</button>
+        <button role="tab" data-tab="config">Configurações</button>
+      </nav>
+      <button id="bug" title="Copia um relatório (versões e últimos eventos do log, sem whispers) e salva na pasta do app">Relatar bug</button>
+    </header>
+    <p id="aviso" class="aviso" hidden></p>
+    <main>
+      <section id="campanha" role="tabpanel"></section>
+      <section id="preco" role="tabpanel">
+        <p>Copie o item no jogo com <kbd>Ctrl+C</kbd> e aperte o atalho (<kbd id="atalho"></kbd>). O app lê o clipboard só nessa hora.</p>
+        <button id="checar">Checar o item copiado</button>
+        <div id="preco-saida" aria-live="polite"></div>
+      </section>
+      <section id="builds" role="tabpanel">
+        <label for="build-texto">Código do Path of Building ou link (pobb.in, poe.ninja, maxroll, pastebin...)</label>
+        <textarea id="build-texto" rows="4" spellcheck="false"></textarea>
+        <button id="importar">Importar</button>
+        <div id="build-saida" aria-live="polite"></div>
+      </section>
+      <section id="endgame" role="tabpanel"></section>
+      <section id="bosses" role="tabpanel"></section>
+      <section id="config" role="tabpanel">
+        <form id="form-config">
+          <label>Client.txt ou pasta do jogo (vazio = procurar sozinho)
+            <input name="log_path" spellcheck="false" />
+          </label>
+          <p id="log-atual" class="dica"></p>
+          <label>Contato (e-mail ou conta da GGG; vai no User-Agent da API de trade)
+            <input name="contact" spellcheck="false" />
+          </label>
+          <label>Liga
+            <input name="league" list="ligas" spellcheck="false" />
+            <datalist id="ligas"></datalist>
+          </label>
+          <button type="button" id="buscar-ligas">Buscar ligas</button>
+          <label>Atalho do price check
+            <input name="shortcut" spellcheck="false" />
+          </label>
+          <button type="submit">Salvar</button>
+          <p id="config-msg" aria-live="polite"></p>
+        </form>
+        <h3>Dados</h3>
+        <ul id="dados"></ul>
+      </section>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

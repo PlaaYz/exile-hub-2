@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "A janela só chama os comandos do app e escuta os eventos dele; atalho, clipboard e rede ficam no Rust.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

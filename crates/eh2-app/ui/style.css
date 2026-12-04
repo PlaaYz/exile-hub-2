@@ -1,0 +1,37 @@
+:root {
+  color-scheme: dark;
+  --bg: #0e1116;
+  --panel: #171b22;
+  --line: #2a303a;
+  --text: #e6e2d8;
+  --muted: #9aa3ad;
+  --accent: #d9a548;
+  --bad: #e5735f;
+  font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+header { display: flex; align-items: center; gap: 1rem; padding: .5rem 1rem; background: var(--panel); border-bottom: 1px solid var(--line); }
+nav { display: flex; gap: .25rem; flex: 1; flex-wrap: wrap; }
+button { background: #222833; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: .35rem .8rem; font: inherit; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[role="tab"][aria-selected="true"] { background: var(--accent); color: #111; border-color: var(--accent); }
+main { padding: 1rem; max-width: 900px; }
+[role="tabpanel"][hidden] { display: none; }
+h2 { margin: 0 0 .5rem; font-size: 1.2rem; color: var(--accent); }
+h3 { margin: 1rem 0 .4rem; font-size: 1rem; }
+.aviso { margin: 0; padding: .5rem 1rem; background: #3a2a14; color: #f3d9a4; border-bottom: 1px solid #5a4520; }
+.dica, .vazio { color: var(--muted); }
+.erro { color: var(--bad); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .75rem 1rem; margin-bottom: .75rem; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: .25rem .5rem; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; }
+label { display: block; margin: .6rem 0 .2rem; }
+input, textarea { display: block; width: 100%; margin-top: .2rem; background: #0b0d11; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: .4rem; font: inherit; }
+textarea { font-family: Consolas, monospace; resize: vertical; }
+form button, section > button { margin-top: .6rem; }
+kbd { background: #222833; border: 1px solid var(--line); border-radius: 3px; padding: 0 .3rem; }
+pre { white-space: pre-wrap; margin: .3rem 0; font-size: 12px; color: var(--muted); }
+.url { user-select: all; word-break: break-all; color: var(--muted); }
