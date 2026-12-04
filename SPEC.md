@@ -20,9 +20,9 @@ exile-hub-2/
     ├── eh2-core/           # FASE 1 — contratos + leitor de log  (pronto)
     ├── eh2-campaign/       # FASE 2 — rota atos + interlúdios  (pronto)
     ├── eh2-price-check/    # FASE 2 — trade2 API  (pronto)
-    ├── eh2-builds/         # FASE 3 — import PoB (PoE 2)
-    ├── eh2-endgame/        # FASE 3 — Atlas, waystones, tiers
-    ├── eh2-bosses/         # FASE 3 — pinnacles + sessões
+    ├── eh2-builds/         # FASE 3 — import PoB (PoE 2)  (pronto)
+    ├── eh2-endgame/        # FASE 3 — Atlas, waystones, tiers  (pronto)
+    ├── eh2-bosses/         # FASE 3 — pinnacles + sessões  (pronto)
     └── eh2-app/            # FASE 4 — UI, liga tudo
 ```
 

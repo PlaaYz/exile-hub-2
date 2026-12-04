@@ -9,8 +9,8 @@ use serde::Serialize;
 
 /// Decompressed XML larger than this is refused (zlib bomb guard; real builds are well under 1 MiB).
 const MAX_XML_BYTES: u64 = 16 * 1024 * 1024;
-/// PoB builds nest about 6 levels; roxmltree recurses per level and can overflow the stack.
-const MAX_XML_DEPTH: usize = 256;
+/// PoB builds nest about 6 levels; roxmltree recurses per level, and in debug ~250 levels overflow a 1 MB stack.
+const MAX_XML_DEPTH: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BuildError {
@@ -344,10 +344,15 @@ mod tests {
     #[test]
     fn deep_xml_is_refused_without_overflow() {
         let xml = format!("<PathOfBuilding2>{}", "<a>".repeat(100_000));
-        let r = std::thread::Builder::new().stack_size(256 * 1024).spawn(move || Build::from_xml(&xml)).unwrap().join().unwrap();
-        assert_eq!(r, Err(BuildError::TooDeep));
-        let ok = format!("<PathOfBuilding2><Build className=\"Witch\"/>{}{}</PathOfBuilding2>", "<a>".repeat(250), "</a>".repeat(250));
-        assert!(Build::from_xml(&ok).is_ok());
+        let ok = format!("<PathOfBuilding2><Build className=\"Witch\"/>{}{}</PathOfBuilding2>", "<a>".repeat(62), "</a>".repeat(62));
+        let (deep, ok) = std::thread::Builder::new()
+            .stack_size(512 * 1024)
+            .spawn(move || (Build::from_xml(&xml), Build::from_xml(&ok)))
+            .unwrap()
+            .join()
+            .unwrap();
+        assert_eq!(deep, Err(BuildError::TooDeep));
+        assert!(ok.is_ok());
     }
 
     #[test]
