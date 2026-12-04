@@ -152,7 +152,9 @@ Em aberto:
 1. Formato do **whisper** no PoE 2 — mandar/receber um whisper e rodar o replay.
 2. Ids de **interlúdios** e **mapas/waystones** — o log conferido só vai até o ato 3. Pela fonte (repoe-fork `world_areas.json`
    0.5.5.10) os mapas são `Map*` (155 ids, inclusive torres, únicos e as arenas `MapUberBoss_*`, que ficam com o `eh2-bosses`);
-   `BreachDomain_01`, `Delirium_*` e `Expedition*` caem em `Unknown`. Falta ver tudo isso num log de endgame.
+   `BreachDomain_01`, `Delirium_*` e `Expedition*` caem em `Unknown`. Citadels (`MapUberBoss_*Citadel`) são mapas do
+   `eh2-endgame`; o resto dos `MapUberBoss_*` (e as variantes `_Quest`) são arenas do `eh2-bosses`. Cidades dos interlúdios:
+   `P<n>_Town`. Falta ver tudo isso num log de endgame.
 3. Rótulos **pt-BR** de raridade: `Raridade`/`Mágico`/`Raro`/`Único`/`Moeda`/`Gema` batem com o `client_strings` pt do Exiled-Exchange-2 (commit cca3066). Falta só copiar um item no jogo em português, e ver se os sufixos `(implicit)`, `(rune)`... continuam em inglês.
 4. Pasta padrão da instalação **standalone** (sem Steam).
 5. **Vitória sobre pinnacle**: o log tem falas de chefe (`[INFO Client N] Jamanra, the Abomination: The Maraketh will pay!`),

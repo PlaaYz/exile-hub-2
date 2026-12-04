@@ -70,7 +70,8 @@ impl AreaKind {
         if area_id.contains("Hideout") {
             return Self::Hideout;
         }
-        if area_id.ends_with("_town") {
+        // acts write "_town", interludes "_Town" (P1_Town in RePoE world_areas.json 0.5.5.10)
+        if area_id.to_ascii_lowercase().ends_with("_town") {
             return Self::Town;
         }
         if let Some(rest) = area_id.strip_prefix('G')
@@ -97,6 +98,8 @@ mod tests {
     fn classify_ids_seen_in_real_poe2_log() {
         assert_eq!(AreaKind::classify("G1_town"), AreaKind::Town);
         assert_eq!(AreaKind::classify("G2_town"), AreaKind::Town);
+        // UNVERIFIED: interlude town ids come from RePoE, not from a real log
+        assert_eq!(AreaKind::classify("P1_Town"), AreaKind::Town);
         assert_eq!(AreaKind::classify("G1_1"), AreaKind::Campaign { act: 1 });
         assert_eq!(AreaKind::classify("G2_3a"), AreaKind::Campaign { act: 2 });
         assert_eq!(AreaKind::classify("G2_10_2"), AreaKind::Campaign { act: 2 });
