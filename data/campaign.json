@@ -12,7 +12,8 @@
      "steps": [
       "Falar com o Wounded Man e equipar a arma inicial",
       "Matar The Bloated Miller"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G1_2",
@@ -21,7 +22,8 @@
      "steps": [
       "Matar Beira of the Rotten Pack (+10% de resistência a frio)",
       "Na cidade, falar com Renly (gema de suporte)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G1_3",
@@ -29,7 +31,8 @@
      "level": 3,
      "steps": [
       "Opcional: matar The Devourer (gema de habilidade)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G1_4",
@@ -40,7 +43,8 @@
       "Encontrar a Una",
       "Opcional: matar Gerung (gema de habilidade)",
       "Depois da Red Vale: ativar os 3 Runic Seals e falar com a Una"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G1_5",
@@ -50,7 +54,8 @@
       "Pegar o waypoint",
       "Achar os 3 Obelisks of Rust",
       "Matar The Rust King (gema de habilidade)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G1_6",
@@ -59,7 +64,8 @@
      "steps": [
       "Pegar o waypoint",
       "Opcional: matar Ervig, the Rotted Druid (gema de suporte)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G1_7",
@@ -69,7 +75,8 @@
       "Falar com Lachlann the Lost",
       "Juntar as 2 partes da chave (Mausoleum e Tomb)",
       "Matar Lachlann (anel e gema de habilidade)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G1_8",
@@ -77,7 +84,8 @@
      "level": 8,
      "steps": [
       "Pegar a parte da chave do Draven"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G1_9",
@@ -85,7 +93,8 @@
      "level": 9,
      "steps": [
       "Pegar a parte da chave da Asinia"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G1_11",
@@ -94,7 +103,8 @@
      "steps": [
       "Pegar o waypoint",
       "Matar The Crowbell (+2 pontos de passiva)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G1_12",
@@ -104,7 +114,8 @@
       "Pegar o waypoint",
       "Ativar os 3 altares de ritual",
       "Matar The King in the Mists (+30 de Spirit e gema de Spirit)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G1_13_1",
@@ -113,7 +124,8 @@
      "steps": [
       "Pegar o waypoint",
       "Achar o alaúde da Una e entregar (+2 pontos de passiva)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G1_13_2",
@@ -123,13 +135,15 @@
       "Matar The Executioner (gema de suporte)",
       "Usar a Smithing House (bancada de salvage)",
       "Puxar a alavanca e falar com Leitis"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G1_14",
      "name": "The Manor Ramparts",
      "level": 14,
-     "steps": []
+     "steps": [],
+     "verified": true
     },
     {
      "area_id": "G1_15",
@@ -138,7 +152,8 @@
      "steps": [
       "Matar Candlemass (+20 de vida máxima)",
       "Matar Geonor (chefe do ato)"
-     ]
+     ],
+     "verified": true
     }
    ]
   },
@@ -154,7 +169,8 @@
       "Falar com The Hooded One",
       "Matar Rathbreaker",
       "Falar com Zarka (gema de habilidade)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G2_3a",
@@ -162,7 +178,8 @@
      "level": 20,
      "steps": [
       "Primeira visita: falar com a Sekhema Asala e voltar à caravana"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G2_10_1",
@@ -170,7 +187,8 @@
      "level": 17,
      "steps": [
       "Opcional: Faridun War Cache (Artificer's Orb)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G2_10_2",
@@ -179,7 +197,8 @@
      "steps": [
       "Matar Rudja (gema de habilidade)",
       "Soltar o Risu da jaula"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G2_2",
@@ -188,7 +207,8 @@
      "steps": [
       "Abrir a porta do Ancient Seal",
       "Opcional: matar Balbala (gema de habilidade e Barya)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G2_3",
@@ -197,7 +217,8 @@
      "steps": [
       "Chamar a Asala para abrir o portão",
       "Matar Jamanra (primeiro encontro)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G2_5_1",
@@ -206,7 +227,8 @@
      "steps": [
       "Achar o Well of Souls",
       "Opcional: Shrine of Bones (gema de suporte)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G2_5_2",
@@ -215,7 +237,8 @@
      "steps": [
       "Pegar a Sun Clan Relic das hienas",
       "Matar Iktab e Ekbab (Mastodon Tusks)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G2_4_1",
@@ -224,7 +247,8 @@
      "steps": [
       "Pegar a Kabala Clan Relic das cobras",
       "Matar Kabala, Constrictor Queen (+2 pontos de passiva)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G2_4_2",
@@ -232,7 +256,8 @@
      "level": 24,
      "steps": [
       "Opcional: Golden Tomb (gema de Spirit)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G2_4_3",
@@ -240,7 +265,8 @@
      "level": 25,
      "steps": [
       "Opcional: Choose Offering (anel de resistência)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G2_6",
@@ -250,7 +276,8 @@
       "Pegar o waypoint",
       "Achar os 3 Ancient Seals",
       "Pegar o medalhão no Relic Altar (+1 slot de charm)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G2_7",
@@ -258,7 +285,8 @@
      "level": 27,
      "steps": [
       "Matar Zalmarath, the Colossus (Flame Ruby)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G2_8",
@@ -266,13 +294,15 @@
      "level": 28,
      "steps": [
       "Pegar a carta do Fallen Dekhara (+2 pontos de passiva) e entregar ao Shambrin"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G2_9_1",
      "name": "Path of Mourning",
      "level": 29,
-     "steps": []
+     "steps": [],
+     "verified": true
     },
     {
      "area_id": "G2_9_2",
@@ -281,7 +311,8 @@
      "steps": [
       "Usar o santuário das Sisters of Garukhan (+10% de resistência a raio)",
       "Matar Tor Gul"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G2_13",
@@ -289,7 +320,8 @@
      "level": 22,
      "steps": [
       "Com a Barya certa, completar o trial (1ª ascendência)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "G2_12",
@@ -297,7 +329,8 @@
      "level": 31,
      "steps": [
       "Matar Jamanra, the Abomination (chefe do ato)"
-     ]
+     ],
+     "verified": true
     }
    ]
   },
@@ -312,7 +345,8 @@
      "steps": [
       "Falar com The Hooded One",
       "Opcional: matar Rootdredge (gema de habilidade)"
-     ]
+     ],
+     "verified": true
     },
     {
      "area_id": "",

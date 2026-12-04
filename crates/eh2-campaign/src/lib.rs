@@ -27,12 +27,9 @@ pub struct Zone {
     /// What to do in the zone, pt-BR. Empty when there is no source.
     #[serde(default)]
     pub steps: Vec<String>,
-    #[serde(default = "verified_default")]
+    /// Seen in a real Client.txt. Missing in the JSON means not verified, so downloaded data never claims it.
+    #[serde(default)]
     pub verified: bool,
-}
-
-fn verified_default() -> bool {
-    true
 }
 
 #[derive(Debug)]
