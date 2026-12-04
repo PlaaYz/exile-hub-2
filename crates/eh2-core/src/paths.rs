@@ -42,8 +42,25 @@ pub fn find_logs(user: Option<&Path>) -> Vec<PathBuf> {
     found
 }
 
+/// The user's choice when it holds a log; otherwise the most recently written one, because an old
+/// install can leave its logs behind (Steam default folder kept June logs after moving the game to D:).
 pub fn find_client_log(user: Option<&Path>) -> Option<PathBuf> {
-    find_logs(user).into_iter().next()
+    if let Some(u) = user {
+        let mut own = std::iter::once(u.to_path_buf()).chain(LOG_NAMES.iter().map(|n| u.join("logs").join(n)));
+        if let Some(p) = own.find(|p| p.is_file()) {
+            return Some(p);
+        }
+    }
+    newest(find_logs(None))
+}
+
+/// Latest modification time wins; on a tie the earlier path (Client.txt before LatestClient.txt) stays.
+fn newest(logs: Vec<PathBuf>) -> Option<PathBuf> {
+    let mtime = |p: &PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    logs.into_iter().fold(None, |best: Option<PathBuf>, p| match &best {
+        Some(b) if mtime(&p) <= mtime(b) => best,
+        _ => Some(p),
+    })
 }
 
 /// The `"path"` values of Steam's libraryfolders.vdf.
@@ -62,6 +79,38 @@ mod tests {
     fn reads_vdf_paths() {
         let vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\n\t\t\"label\"\t\t\"\"\n\t}\n}";
         assert_eq!(parse_library_folders(vdf), [PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"D:\SteamLibrary")]);
+    }
+
+    #[test]
+    fn newest_log_wins_and_ties_keep_order() {
+        let dir = std::env::temp_dir().join(format!("eh2-paths-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (old, new, twin) = (dir.join("old.txt"), dir.join("new.txt"), dir.join("twin.txt"));
+        for p in [&old, &new, &twin] {
+            std::fs::write(p, "x").unwrap();
+        }
+        let t = std::time::SystemTime::now();
+        let set = |p: &PathBuf, age: u64| {
+            let f = std::fs::File::options().write(true).open(p).unwrap();
+            f.set_modified(t - std::time::Duration::from_secs(age)).unwrap();
+        };
+        set(&old, 3600);
+        set(&new, 10);
+        set(&twin, 10);
+        assert_eq!(newest(vec![old.clone(), new.clone(), twin.clone()]), Some(new.clone()));
+        assert_eq!(newest(vec![]), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn user_choice_beats_newer_logs() {
+        let dir = std::env::temp_dir().join(format!("eh2-user-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("logs")).unwrap();
+        let log = dir.join("logs").join("Client.txt");
+        std::fs::write(&log, "x").unwrap();
+        assert_eq!(find_client_log(Some(&dir)), Some(log.clone()));
+        assert_eq!(find_client_log(Some(&log)), Some(log));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
