@@ -23,16 +23,14 @@ pub struct Pinnacle {
     pub level: Option<u32>,
     /// What it takes to enter, pt-BR.
     pub entry: String,
-    #[serde(default = "verified_default")]
+    /// The `area_id` was seen in a real Client.txt.
+    #[serde(default)]
     pub verified: bool,
     /// URLs the facts came from.
     #[serde(default)]
     pub sources: Vec<String>,
 }
 
-fn verified_default() -> bool {
-    true
-}
 
 #[derive(Debug)]
 pub enum BossError {
@@ -83,7 +81,7 @@ pub struct BossSession {
     pub area_id: String,
     pub area_level: u32,
     pub started_at: LogTime,
-    /// Times the arena was generated during the session (1 = first entry).
+    /// Times the arena was generated with the same seed during the session (1 = first entry).
     pub attempts: u32,
     /// Deaths in the arena (any character there, as `GameEvent::Death`).
     pub deaths: u32,
@@ -105,6 +103,8 @@ pub struct BossTracker {
     current: Option<BossSession>,
     history: Vec<BossSession>,
     in_arena: bool,
+    /// Seed of the open session's arena: a new seed is a new fight (new fragments), not a retry.
+    seed: u64,
 }
 
 impl BossTracker {
@@ -114,6 +114,7 @@ impl BossTracker {
             current: None,
             history: Vec::new(),
             in_arena: false,
+            seed: 0,
         }
     }
 
@@ -127,7 +128,8 @@ impl BossTracker {
     /// Extends the open session up to `now` while the player is in the arena.
     fn touch(&mut self, now: &LogTime) {
         if let Some(s) = self.current.as_mut().filter(|_| self.in_arena) {
-            s.duration_secs = now.seconds() - s.started_at.seconds();
+            // The PC clock can go back.
+            s.duration_secs = (now.seconds() - s.started_at.seconds()).max(0);
         }
     }
 
@@ -149,16 +151,18 @@ impl Module for BossTracker {
                 level,
                 area_id,
                 area_kind,
-                ..
+                seed,
             } => {
+                // `_Quest` arenas (campaign version) are the same fight.
+                let area_id = area_id.strip_suffix("_Quest").unwrap_or(area_id);
                 let boss = self
                     .bosses
                     .pinnacles
                     .iter()
-                    .find(|p| !p.area_id.is_empty() && p.area_id == *area_id)
+                    .find(|p| !p.area_id.is_empty() && p.area_id == area_id)
                     .map(|p| p.name.clone());
                 self.in_arena = boss.is_some();
-                let same = self.current.as_ref().is_some_and(|s| s.area_id == *area_id);
+                let same = self.seed == *seed && self.current.as_ref().is_some_and(|s| s.area_id == area_id);
                 match boss {
                     Some(_) if same => {
                         if let Some(s) = self.current.as_mut() {
@@ -168,7 +172,7 @@ impl Module for BossTracker {
                     Some(boss) => {
                         let session = BossSession {
                             boss,
-                            area_id: area_id.clone(),
+                            area_id: area_id.to_string(),
                             area_level: *level,
                             started_at: now.clone(),
                             attempts: 1,
@@ -178,6 +182,7 @@ impl Module for BossTracker {
                         };
                         self.close();
                         self.current = Some(session);
+                        self.seed = *seed;
                     }
                     // Between attempts: the session stays open until another area is generated.
                     None if matches!(area_kind, AreaKind::Town | AreaKind::Hideout) => {}

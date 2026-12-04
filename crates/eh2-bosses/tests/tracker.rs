@@ -23,7 +23,11 @@ fn feed(t: &mut BossTracker, lines: &[String]) {
 
 // UNVERIFIED: map ids ("MapCrypt" here) are made up; confirm with an endgame Client.txt (SPEC.md §5 item 2).
 fn generated(time: &str, level: u32, id: &str) -> String {
-    format!("2026/06/01 {time} 1 2caa22d2 [DEBUG Client 14152] Generating level {level} area \"{id}\" with seed 7")
+    generated_seed(time, level, id, 7)
+}
+
+fn generated_seed(time: &str, level: u32, id: &str, seed: u64) -> String {
+    format!("2026/06/01 {time} 1 2caa22d2 [DEBUG Client 14152] Generating level {level} area \"{id}\" with seed {seed}")
 }
 
 fn slain(time: &str) -> String {
@@ -112,4 +116,47 @@ fn state_json_for_the_ui() {
     let json = serde_json::to_value(t.state()).unwrap();
     assert_eq!(json["current"]["outcome"], "unknown");
     assert_eq!(json["current"]["attempts"], 1);
+}
+
+#[test]
+fn new_seed_is_a_new_fight() {
+    // UNVERIFIED: that a retry keeps the seed and new fragments give a new one; confirm with a Client.txt from a pinnacle.
+    let mut t = BossTracker::new(Bosses::from_json(DATA).unwrap());
+    feed(
+        &mut t,
+        &[
+            generated_seed("20:00:00", 74, "MapUberBoss_Monolith", 1),
+            generated_seed("20:05:00", 80, "HideoutShoreline", 1),
+            generated_seed("21:00:00", 74, "MapUberBoss_Monolith", 2),
+        ],
+    );
+    let st = t.state();
+    assert_eq!(st.history.len(), 1);
+    assert_eq!((st.history[0].attempts, st.history[0].duration_secs), (1, 300));
+    assert_eq!(st.current.map(|s| s.attempts), Some(1));
+}
+
+#[test]
+fn quest_arena_and_repoe_ids() {
+    // UNVERIFIED: ids from RePoE world_areas.json 0.5.5.10 (only the Citadels show a `_Quest` id there).
+    let mut t = BossTracker::new(Bosses::from_json(DATA).unwrap());
+    feed(
+        &mut t,
+        &[
+            generated("20:00:00", 79, "MapUberBoss_Divinity_Quest"),
+            generated("20:10:00", 79, "MapUberBoss_Delirium"),
+        ],
+    );
+    let st = t.state();
+    assert_eq!(st.history[0].boss, "The Arbiter of Divinity");
+    assert_eq!(st.history[0].area_id, "MapUberBoss_Divinity");
+    assert_eq!(st.current.unwrap().boss, "Kosis, The Revelation");
+}
+
+#[test]
+fn verified_defaults_to_false_and_citadels_are_not_bosses() {
+    let b = Bosses::from_json(r#"{"game_version":"x","pinnacles":[{"name":"A","area_id":"X","entry":""}]}"#).unwrap();
+    assert!(!b.pinnacles[0].verified);
+    let all = Bosses::from_json(DATA).unwrap();
+    assert!(all.pinnacles.iter().all(|p| !p.area_id.contains("Citadel")));
 }

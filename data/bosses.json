@@ -8,7 +8,10 @@
    "level": 74,
    "entry": "Completar o Ancient Gateway e usar três Crisis Fragments diferentes: Faded (Copper Citadel, Jamanra), Ancient (Iron Citadel, Count Geonor) e Weathered (Stone Citadel, Doryani)",
    "verified": false,
-   "sources": ["https://poe2db.tw/us/The_Burning_Monolith"]
+   "sources": [
+    "https://poe2db.tw/us/The_Burning_Monolith",
+    "https://repoe-fork.github.io/poe2/world_areas.json (RePoE 0.5.5.10)"
+   ]
   },
   {
    "name": "Xesht, We That Are One",
@@ -17,7 +20,11 @@
    "level": 79,
    "entry": "Breachstone (chave de Breach); quantidade e receita não confirmadas",
    "verified": false,
-   "sources": ["https://poe2db.tw/us/Twisted_Domain", "https://poe2db.tw/us/Breach"]
+   "sources": [
+    "https://poe2db.tw/us/Twisted_Domain",
+    "https://poe2db.tw/us/Breach",
+    "https://repoe-fork.github.io/poe2/world_areas.json (RePoE 0.5.5.10)"
+   ]
   },
   {
    "name": "The Bodach",
@@ -26,7 +33,11 @@
    "level": 79,
    "entry": "Head of the King, montada com as partes que os mapas do Rite of the Nameless dão; quantidade não confirmada",
    "verified": false,
-   "sources": ["https://poe2db.tw/us/Caer_Tarth", "https://poe2db.tw/us/Ritual"]
+   "sources": [
+    "https://poe2db.tw/us/Caer_Tarth",
+    "https://poe2db.tw/us/Ritual",
+    "https://repoe-fork.github.io/poe2/world_areas.json (RePoE 0.5.5.10)"
+   ]
   },
   {
    "name": "Olroth, Origin of the Fall",
@@ -35,38 +46,72 @@
    "level": 80,
    "entry": "Logbook de Expedition (guia de terceiros fala em nível de área 79+); não confirmado no poe2db",
    "verified": false,
-   "sources": ["https://poe2db.tw/us/Kalguuran_Tomb", "https://poe2db.tw/us/Expedition"]
+   "sources": [
+    "https://poe2db.tw/us/Kalguuran_Tomb",
+    "https://poe2db.tw/us/Expedition",
+    "https://repoe-fork.github.io/poe2/world_areas.json (RePoE 0.5.5.10)"
+   ]
   },
   {
    "name": "The King in the Mists",
    "entry": "An Audience with the King (guia de terceiros); arena, id e nível não achados",
    "verified": false,
-   "sources": ["https://poe2db.tw/us/Ritual", "https://timesaver.gg/blog/poe2-pinnacle-bosses-guide"]
+   "sources": [
+    "https://poe2db.tw/us/Ritual",
+    "https://timesaver.gg/blog/poe2-pinnacle-bosses-guide"
+   ]
   },
   {
    "name": "Kosis, The Revelation",
-   "entry": "Chave que sai ao completar um Simulacrum (Delirium); arena, id e nível não achados",
+   "entry": "Chave que sai ao completar um Simulacrum (Delirium). Arena ligada ao Kosis por dedução: o RePoE dá o chefe DeliriumTangmazu/TangmazuBoss",
    "verified": false,
-   "sources": ["https://poe2db.tw/us/Delirium"]
+   "sources": [
+    "https://poe2db.tw/us/Delirium",
+    "https://repoe-fork.github.io/poe2/world_areas.json (RePoE 0.5.5.10)"
+   ],
+   "area_id": "MapUberBoss_Delirium",
+   "area_name": "The Withered Willow",
+   "level": 79
   },
   {
    "name": "Zarokh, the Temporal",
    "entry": "Barya de nível alto no Trial of the Sekhemas (os guias divergem: 74+, 75+ ou 78+); arena, id e nível não achados",
    "verified": false,
-   "sources": ["https://timesaver.gg/blog/poe2-pinnacle-bosses-guide"]
+   "sources": [
+    "https://timesaver.gg/blog/poe2-pinnacle-bosses-guide"
+   ]
   },
   {
    "name": "Atziri",
    "area_name": "Atziri's Chamber",
    "entry": "Completar a Royal Access Chamber no templo da Incursion (IncursionTemple); id e nível da câmara não achados",
    "verified": false,
-   "sources": ["https://poe2db.tw/us/Atziris_Temple"]
+   "sources": [
+    "https://poe2db.tw/us/Atziris_Temple"
+   ]
   },
   {
    "name": "The Arbiter of Divinity",
-   "entry": "Missão na Fortress: coletar Divine Power e ativar um Ancient Mechanism; arena, id, nível e entrada não achados",
+   "entry": "Missão na Fortress: coletar Divine Power e ativar um Ancient Mechanism; entrada da arena não confirmada",
    "verified": false,
-   "sources": ["https://poe2db.tw/us/Arbiter_of_Divinity"]
+   "sources": [
+    "https://poe2db.tw/us/Arbiter_of_Divinity",
+    "https://repoe-fork.github.io/poe2/world_areas.json (RePoE 0.5.5.10)"
+   ],
+   "area_id": "MapUberBoss_Divinity",
+   "area_name": "The Origin Tower",
+   "level": 79
+  },
+  {
+   "name": "Chefe de Ruins of Kingsmarch (CyclopsSpiderBoss)",
+   "area_id": "MapUberBoss_FallenStar",
+   "area_name": "Ruins of Kingsmarch",
+   "level": 79,
+   "entry": "Não achado: o RePoE só dá a arena (tag pinnacle_boss) e o monstro CyclopsSpiderBoss",
+   "verified": false,
+   "sources": [
+    "https://repoe-fork.github.io/poe2/world_areas.json (RePoE 0.5.5.10)"
+   ]
   }
  ]
 }
