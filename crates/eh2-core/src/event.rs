@@ -79,7 +79,8 @@ impl AreaKind {
         {
             return Self::Campaign { act };
         }
-        // UNVERIFIED: map ids in PoE 2. Confirm with a Client.txt from an endgame session.
+        // Source: 155 `Map*` ids in repoe-fork poe2 world_areas.json (0.5.5.10), incl. towers, uniques and
+        // `MapUberBoss_*` pinnacle arenas. UNVERIFIED in a real log: confirm with an endgame Client.txt.
         if area_id.starts_with("Map") {
             return Self::Map;
         }
