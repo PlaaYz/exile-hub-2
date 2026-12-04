@@ -1,0 +1,303 @@
+//! Endgame: waystone tiers, map sessions and waystone clipboard text (SPEC.md §8.2).
+use eh2_core::{AreaKind, GameEvent, ItemText, LogRecord, LogTime, Module, Rarity};
+use serde::{Deserialize, Serialize};
+use std::fmt;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EndgameData {
+    pub game_version: String,
+    pub tiers: Vec<TierLevel>,
+    pub maps: Vec<MapInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TierLevel {
+    pub tier: u8,
+    pub area_level: u32,
+    #[serde(default = "verified_default")]
+    pub verified: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MapInfo {
+    /// Id from `Generating level N area "..."`.
+    pub id: String,
+    pub name: String,
+    #[serde(default = "verified_default")]
+    pub verified: bool,
+}
+
+fn verified_default() -> bool {
+    true
+}
+
+#[derive(Debug)]
+pub enum EndgameError {
+    Json(serde_json::Error),
+    DuplicateMapId(String),
+}
+
+impl fmt::Display for EndgameError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Json(e) => write!(f, "dados do endgame inválidos: {e}"),
+            Self::DuplicateMapId(id) => write!(f, "dados do endgame com id de mapa repetido: {id}"),
+        }
+    }
+}
+
+impl std::error::Error for EndgameError {}
+
+impl EndgameData {
+    pub fn from_json(text: &str) -> Result<Self, EndgameError> {
+        let data: Self = serde_json::from_str(text).map_err(EndgameError::Json)?;
+        let mut ids: Vec<&str> = data.maps.iter().map(|m| m.id.as_str()).collect();
+        ids.sort_unstable();
+        if let Some(w) = ids.windows(2).find(|w| w[0] == w[1]) {
+            return Err(EndgameError::DuplicateMapId(w[0].to_string()));
+        }
+        Ok(data)
+    }
+
+    pub fn area_level(&self, tier: u8) -> Option<u32> {
+        self.tiers.iter().find(|t| t.tier == tier).map(|t| t.area_level)
+    }
+
+    pub fn tier_for_level(&self, area_level: u32) -> Option<u8> {
+        self.tiers.iter().find(|t| t.area_level == area_level).map(|t| t.tier)
+    }
+
+    pub fn map(&self, id: &str) -> Option<&MapInfo> {
+        self.maps.iter().find(|m| m.id == id)
+    }
+}
+
+// ---------- waystone ----------
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+pub struct WaystoneStats {
+    pub revives_available: Option<i32>,
+    pub pack_size: Option<i32>,
+    pub magic_monsters: Option<i32>,
+    pub rare_monsters: Option<i32>,
+    pub waystone_drop_chance: Option<i32>,
+    pub item_rarity: Option<i32>,
+    pub monster_rarity: Option<i32>,
+    pub monster_effectiveness: Option<i32>,
+    /// UNVERIFIED: not among Exiled-Exchange-2's waystone labels (0.5); kept because older waystones had it.
+    pub item_quantity: Option<i32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Waystone {
+    pub tier: u8,
+    pub rarity: Rarity,
+    pub name: Option<String>,
+    pub item_level: Option<u32>,
+    pub stats: WaystoneStats,
+    /// Mod lines as copied; advanced-copy `{ ... }` header lines are dropped.
+    pub mods: Vec<String>,
+    pub corrupted: bool,
+}
+
+/// None when the item is not a waystone or has no tier.
+pub fn parse_waystone(item: &ItemText) -> Option<Waystone> {
+    let mut tier = tier_from_base(&item.base);
+    if tier.is_none() && item.item_class.as_deref() != Some("Waystones") {
+        return None;
+    }
+    let mut w = Waystone {
+        tier: 0,
+        rarity: item.rarity.clone(),
+        name: item.name.clone(),
+        item_level: None,
+        stats: WaystoneStats::default(),
+        mods: Vec::new(),
+        corrupted: false,
+    };
+    for section in &item.sections {
+        let mut is_mods = true;
+        for line in section {
+            let s = &mut w.stats;
+            let slot = match line.split_once(": ").map(|(k, _)| k) {
+                Some("Revives Available") => Some(&mut s.revives_available),
+                Some("Pack Size" | "Monster Pack Size") => Some(&mut s.pack_size),
+                Some("Magic Monsters") => Some(&mut s.magic_monsters),
+                Some("Rare Monsters") => Some(&mut s.rare_monsters),
+                Some("Waystone Drop Chance") => Some(&mut s.waystone_drop_chance),
+                Some("Item Rarity") => Some(&mut s.item_rarity),
+                Some("Monster Rarity") => Some(&mut s.monster_rarity),
+                Some("Monster Effectiveness") => Some(&mut s.monster_effectiveness),
+                Some("Item Quantity") => Some(&mut s.item_quantity),
+                _ => None,
+            };
+            if let Some(slot) = slot {
+                *slot = number(line);
+                is_mods = false;
+            } else if let Some(v) = line.strip_prefix("Waystone Tier: ") {
+                tier = tier.or_else(|| v.trim().parse().ok());
+                is_mods = false;
+            } else if let Some(v) = line.strip_prefix("Item Level: ") {
+                w.item_level = v.trim().parse().ok();
+                is_mods = false;
+            } else if line == "Corrupted" {
+                w.corrupted = true;
+                is_mods = false;
+            } else if line.starts_with("Can be used in a Map Device") {
+                is_mods = false;
+            }
+        }
+        if is_mods {
+            w.mods.extend(section.iter().filter(|l| !l.starts_with('{')).cloned());
+        }
+    }
+    w.tier = tier?;
+    Some(w)
+}
+
+/// `Waystone (Tier 14)`, also inside a magic name (`Shocking Waystone (Tier 14) of Splitting`).
+fn tier_from_base(base: &str) -> Option<u8> {
+    let rest = &base[base.find("Waystone (Tier ")? + "Waystone (Tier ".len()..];
+    rest.split_once(')')?.0.parse().ok()
+}
+
+/// `Pack Size: +34% (augmented)` → 34; `Revives Available: 2 (augmented)` → 2.
+fn number(line: &str) -> Option<i32> {
+    let v = line.split_once(": ")?.1.split_whitespace().next()?;
+    v.trim_start_matches('+').trim_end_matches('%').parse().ok()
+}
+
+// ---------- map sessions ----------
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MapSession {
+    pub area_id: String,
+    /// From the data file, or the `[SCENE] Set Source` name seen inside the map.
+    pub name: Option<String>,
+    pub area_level: u32,
+    pub tier: Option<u8>,
+    pub seed: u64,
+    pub started: LogTime,
+    /// From the map's generation to the last time the player left it (or the last event, while open).
+    pub duration_secs: i64,
+    pub deaths: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EndgameState {
+    pub current: Option<MapSession>,
+    /// Finished sessions, oldest first.
+    pub history: Vec<MapSession>,
+}
+
+pub struct MapTracker {
+    data: EndgameData,
+    current: Option<MapSession>,
+    history: Vec<MapSession>,
+    /// The player is in town/hideout; the next map-related area decides whether the session goes on.
+    left_map: bool,
+    awaiting_name: bool,
+}
+
+impl MapTracker {
+    pub fn new(data: EndgameData) -> Self {
+        Self { data, current: None, history: Vec::new(), left_map: false, awaiting_name: false }
+    }
+
+    pub fn state(&self) -> EndgameState {
+        EndgameState { current: self.current.clone(), history: self.history.clone() }
+    }
+
+    fn close(&mut self) {
+        self.history.extend(self.current.take());
+        self.left_map = false;
+        self.awaiting_name = false;
+    }
+
+    fn is_map(&self, area_id: &str, kind: &AreaKind) -> bool {
+        // AreaKind::Map covers `Map*` ids; the data file is a fallback while classify is unconfirmed.
+        // Pinnacle arenas (`MapUberBoss_*`) belong to eh2-bosses.
+        !area_id.starts_with("MapUberBoss_") && (*kind == AreaKind::Map || self.data.map(area_id).is_some())
+    }
+}
+
+impl Module for MapTracker {
+    fn id(&self) -> &'static str {
+        "endgame"
+    }
+
+    fn on_event(&mut self, record: &LogRecord) {
+        let now = record.time.seconds();
+        match &record.event {
+            GameEvent::AreaGenerated { level, area_id, seed, area_kind } => {
+                if matches!(area_kind, AreaKind::Town | AreaKind::Hideout) {
+                    self.awaiting_name = false;
+                    if let Some(s) = &mut self.current
+                        && !self.left_map
+                    {
+                        s.duration_secs = now - s.started.seconds();
+                        self.left_map = true;
+                    }
+                    return;
+                }
+                if !self.is_map(area_id, area_kind) {
+                    // Sub-areas reached from inside a map keep the session; anything else after leaving ends it.
+                    if self.left_map {
+                        self.close();
+                    }
+                    return;
+                }
+                if let Some(s) = &self.current
+                    && s.area_id == *area_id
+                    && s.seed == *seed
+                {
+                    self.left_map = false; // back through the portal
+                    return;
+                }
+                self.close();
+                self.current = Some(MapSession {
+                    area_id: area_id.clone(),
+                    name: self.data.map(area_id).map(|m| m.name.clone()),
+                    area_level: *level,
+                    tier: self.data.tier_for_level(*level),
+                    seed: *seed,
+                    started: record.time.clone(),
+                    duration_secs: 0,
+                    deaths: 0,
+                });
+                self.awaiting_name = true;
+            }
+            GameEvent::AreaEntered { name } if self.awaiting_name => {
+                self.awaiting_name = false;
+                if let Some(s) = &mut self.current {
+                    s.name.get_or_insert_with(|| name.clone());
+                }
+            }
+            GameEvent::Death { .. } if !self.left_map => {
+                // UNVERIFIED: Death fires for any character in the area (party members too).
+                if let Some(s) = &mut self.current {
+                    s.deaths += 1;
+                }
+            }
+            _ => {}
+        }
+        if let Some(s) = &mut self.current
+            && !self.left_map
+        {
+            s.duration_secs = now - s.started.seconds();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn tier_and_numbers() {
+        assert_eq!(super::tier_from_base("Waystone (Tier 14)"), Some(14));
+        assert_eq!(super::tier_from_base("Shocking Waystone (Tier 3) of Splitting"), Some(3));
+        assert_eq!(super::tier_from_base("Ruby Ring"), None);
+        assert_eq!(super::number("Pack Size: +34% (augmented)"), Some(34));
+        assert_eq!(super::number("Revives Available: 2 (augmented)"), Some(2));
+        assert_eq!(super::number("Monster Effectiveness: -10%"), Some(-10));
+    }
+}

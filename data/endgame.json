@@ -1,0 +1,327 @@
+{
+ "game_version": "0.5.5.10 (Runes of Aldur)",
+ "sources": {
+  "tiers": "https://poe2db.tw/us/Waystones (nivel = 64 + tier)",
+  "maps": "https://repoe-fork.github.io/poe2/world_areas.json (dados extraidos do jogo, 0.5.5.10); MapSavanna conferido tambem em https://poe2db.tw/us/Savannah",
+  "verified": "false = conferido so nas fontes acima, nunca visto num Client.txt; MapUberBoss_* sao arenas do eh2-bosses"
+ },
+ "tiers": [
+  {
+   "tier": 1,
+   "area_level": 65,
+   "verified": false
+  },
+  {
+   "tier": 2,
+   "area_level": 66,
+   "verified": false
+  },
+  {
+   "tier": 3,
+   "area_level": 67,
+   "verified": false
+  },
+  {
+   "tier": 4,
+   "area_level": 68,
+   "verified": false
+  },
+  {
+   "tier": 5,
+   "area_level": 69,
+   "verified": false
+  },
+  {
+   "tier": 6,
+   "area_level": 70,
+   "verified": false
+  },
+  {
+   "tier": 7,
+   "area_level": 71,
+   "verified": false
+  },
+  {
+   "tier": 8,
+   "area_level": 72,
+   "verified": false
+  },
+  {
+   "tier": 9,
+   "area_level": 73,
+   "verified": false
+  },
+  {
+   "tier": 10,
+   "area_level": 74,
+   "verified": false
+  },
+  {
+   "tier": 11,
+   "area_level": 75,
+   "verified": false
+  },
+  {
+   "tier": 12,
+   "area_level": 76,
+   "verified": false
+  },
+  {
+   "tier": 13,
+   "area_level": 77,
+   "verified": false
+  },
+  {
+   "tier": 14,
+   "area_level": 78,
+   "verified": false
+  },
+  {
+   "tier": 15,
+   "area_level": 79,
+   "verified": false
+  },
+  {
+   "tier": 16,
+   "area_level": 80,
+   "verified": false
+  }
+ ],
+ "maps": [
+  {
+   "id": "MapRustbowl",
+   "name": "Rustbowl",
+   "verified": false
+  },
+  {
+   "id": "MapBackwash",
+   "name": "Backwash",
+   "verified": false
+  },
+  {
+   "id": "MapBurialBog",
+   "name": "Burial Bog",
+   "verified": false
+  },
+  {
+   "id": "MapInferno",
+   "name": "Inferno",
+   "verified": false
+  },
+  {
+   "id": "MapWetlands",
+   "name": "Wetlands",
+   "verified": false
+  },
+  {
+   "id": "MapBloomingField",
+   "name": "Blooming Field",
+   "verified": false
+  },
+  {
+   "id": "MapCrimsonShores",
+   "name": "Crimson Shores",
+   "verified": false
+  },
+  {
+   "id": "MapCenotes",
+   "name": "Cenotes",
+   "verified": false
+  },
+  {
+   "id": "MapSavanna",
+   "name": "Savannah",
+   "verified": false
+  },
+  {
+   "id": "MapFortress",
+   "name": "Fortress",
+   "verified": false
+  },
+  {
+   "id": "MapPenitentiary",
+   "name": "Penitentiary",
+   "verified": false
+  },
+  {
+   "id": "MapBloodwood",
+   "name": "Bloodwood",
+   "verified": false
+  },
+  {
+   "id": "MapSandspit",
+   "name": "Sandspit",
+   "verified": false
+  },
+  {
+   "id": "MapForge",
+   "name": "Forge",
+   "verified": false
+  },
+  {
+   "id": "MapSulphuricCaverns",
+   "name": "Sulphuric Caverns",
+   "verified": false
+  },
+  {
+   "id": "MapMire",
+   "name": "Mire",
+   "verified": false
+  },
+  {
+   "id": "MapAugury",
+   "name": "Augury",
+   "verified": false
+  },
+  {
+   "id": "MapWoodland",
+   "name": "Woodland",
+   "verified": false
+  },
+  {
+   "id": "MapSump",
+   "name": "Sump",
+   "verified": false
+  },
+  {
+   "id": "MapWillow",
+   "name": "Willow",
+   "verified": false
+  },
+  {
+   "id": "MapHive",
+   "name": "Hive",
+   "verified": false
+  },
+  {
+   "id": "MapHeadland",
+   "name": "Headland",
+   "verified": false
+  },
+  {
+   "id": "MapLoftySummit",
+   "name": "Lofty Summit",
+   "verified": false
+  },
+  {
+   "id": "MapNecropolis",
+   "name": "Necropolis",
+   "verified": false
+  },
+  {
+   "id": "MapCrypt",
+   "name": "Crypt",
+   "verified": false
+  },
+  {
+   "id": "MapHiddenGrotto",
+   "name": "Hidden Grotto",
+   "verified": false
+  },
+  {
+   "id": "MapSteamingSprings",
+   "name": "Steaming Springs",
+   "verified": false
+  },
+  {
+   "id": "MapSeepage",
+   "name": "Seepage",
+   "verified": false
+  },
+  {
+   "id": "MapRiverside",
+   "name": "Riverside",
+   "verified": false
+  },
+  {
+   "id": "MapRavine",
+   "name": "Ravine",
+   "verified": false
+  },
+  {
+   "id": "MapSpiderWoods",
+   "name": "Spider Woods",
+   "verified": false
+  },
+  {
+   "id": "MapGrimhaven",
+   "name": "Grimhaven",
+   "verified": false
+  },
+  {
+   "id": "MapVaalVillage",
+   "name": "Vaal Village",
+   "verified": false
+  },
+  {
+   "id": "MapVaalCity",
+   "name": "Vaal City",
+   "verified": false
+  },
+  {
+   "id": "MapSteppe",
+   "name": "Steppe",
+   "verified": false
+  },
+  {
+   "id": "MapLostTowers",
+   "name": "Lost Towers",
+   "verified": false
+  },
+  {
+   "id": "MapSwampTower",
+   "name": "Sinking Spire",
+   "verified": false
+  },
+  {
+   "id": "MapFrozenFalls",
+   "name": "Frozen Falls",
+   "verified": false
+  },
+  {
+   "id": "MapPrecursorTower",
+   "name": "Precursor Tower",
+   "verified": false
+  },
+  {
+   "id": "MapUniqueVault",
+   "name": "Vaults of Kamasa",
+   "verified": false
+  },
+  {
+   "id": "MapUniqueMegalith",
+   "name": "The Ezomyte Megaliths",
+   "verified": false
+  },
+  {
+   "id": "MapUniqueLake",
+   "name": "The Fractured Lake",
+   "verified": false
+  },
+  {
+   "id": "MapUniqueSelenite",
+   "name": "The Silent Cave",
+   "verified": false
+  },
+  {
+   "id": "MapUniqueWildwood",
+   "name": "The Viridian Wildwood",
+   "verified": false
+  },
+  {
+   "id": "Map_HildaCampsite",
+   "name": "Hilda's Campsite",
+   "verified": false
+  },
+  {
+   "id": "MapLeaguePortal",
+   "name": "The Realmgate",
+   "verified": false
+  },
+  {
+   "id": "MapVoidReliquary",
+   "name": "The Reliquary Vault",
+   "verified": false
+  }
+ ]
+}

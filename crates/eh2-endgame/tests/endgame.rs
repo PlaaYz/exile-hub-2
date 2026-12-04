@@ -1,0 +1,170 @@
+//! Map sessions from log lines in the real PoE 2 Client.txt format, through `eh2_core::parse_line`.
+//! UNVERIFIED: no map was ever seen in a real log; ids come from RePoE world_areas.json (0.5.5.10).
+//! Confirm with `cargo run -p eh2-core --example tail -- --replay` on a log with an endgame session.
+use eh2_core::{Module, Rarity, parse_item_text, parse_line};
+use eh2_endgame::{EndgameData, EndgameError, MapTracker, parse_waystone};
+
+const DATA: &str = include_str!("../../../data/endgame.json");
+
+fn tracker() -> MapTracker {
+    MapTracker::new(EndgameData::from_json(DATA).expect("data/endgame.json is valid"))
+}
+
+fn generated(time: &str, level: u32, id: &str, seed: u64) -> String {
+    format!(r#"2026/12/01 {time} 28749281 2caa22d2 [DEBUG Client 14152] Generating level {level} area "{id}" with seed {seed}"#)
+}
+
+fn scene(time: &str, name: &str) -> String {
+    format!("2026/12/01 {time} 28749890 7fbd122e [INFO Client 14152] [SCENE] Set Source [{name}]")
+}
+
+fn death(time: &str) -> String {
+    format!("2026/12/01 {time} 28901859 3ef232c2 [INFO Client 14152] : Exile has been slain.")
+}
+
+fn feed(t: &mut MapTracker, lines: &[String]) {
+    for r in lines.iter().filter_map(|l| parse_line(l)) {
+        t.on_event(&r);
+    }
+}
+
+#[test]
+fn data_file_loads() {
+    let d = EndgameData::from_json(DATA).unwrap();
+    assert_eq!(d.tiers.len(), 16);
+    assert_eq!(d.area_level(1), Some(65)); // poe2db.tw/us/Waystones: level = 64 + tier
+    assert_eq!(d.area_level(16), Some(80));
+    assert_eq!(d.tier_for_level(79), Some(15));
+    assert_eq!(d.map("MapSavanna").map(|m| m.name.as_str()), Some("Savannah"));
+    assert!(d.maps.iter().all(|m| m.id.starts_with("Map")));
+}
+
+#[test]
+fn rejects_bad_json_and_duplicate_ids() {
+    assert!(matches!(EndgameData::from_json("{"), Err(EndgameError::Json(_))));
+    let dup = r#"{"game_version":"x","tiers":[],"maps":[{"id":"MapA","name":"A"},{"id":"MapA","name":"B"}]}"#;
+    assert!(matches!(EndgameData::from_json(dup), Err(EndgameError::DuplicateMapId(id)) if id == "MapA"));
+}
+
+#[test]
+fn map_session_survives_portal_back_and_closes_on_next_map() {
+    let mut t = tracker();
+    assert_eq!(t.id(), "endgame");
+    feed(
+        &mut t,
+        &[
+            generated("20:00:00", 65, "HideoutFelled", 1),
+            scene("20:00:01", "Felled Hideout"),
+            generated("20:01:00", 78, "MapBurialBog", 111),
+            scene("20:01:02", "Burial Bog"),
+            death("20:03:00"),
+            generated("20:04:00", 65, "HideoutFelled", 1), // portal out
+            generated("20:05:00", 78, "MapBurialBog", 111), // same instance: same session
+            death("20:06:00"),
+            generated("20:09:00", 65, "HideoutFelled", 1),
+        ],
+    );
+    let s = t.state();
+    let cur = s.current.as_ref().unwrap();
+    assert_eq!(cur.area_id, "MapBurialBog");
+    assert_eq!(cur.name.as_deref(), Some("Burial Bog"));
+    assert_eq!((cur.area_level, cur.tier, cur.deaths), (78, Some(14), 2));
+    assert_eq!(cur.duration_secs, 8 * 60); // until the last exit, hideout time not after it
+    assert!(s.history.is_empty());
+
+    feed(&mut t, &[generated("20:10:00", 79, "MapSavanna", 222), scene("20:10:01", "Savannah")]);
+    let s = t.state();
+    assert_eq!(s.history.len(), 1);
+    assert_eq!(s.history[0].duration_secs, 8 * 60);
+    assert_eq!(s.current.as_ref().map(|c| (c.tier, c.deaths)), Some((Some(15), 0)));
+}
+
+#[test]
+fn unknown_map_id_takes_scene_name_and_sub_area_keeps_session() {
+    let mut t = tracker();
+    feed(
+        &mut t,
+        &[
+            generated("21:00:00", 70, "MapSomethingNew", 5), // AreaKind::Map by prefix, not in data
+            scene("21:00:01", "Something New"),
+            generated("21:02:00", 70, "Abyss_Intro", 6), // sub-area from inside the map
+            scene("21:02:01", "The Abyss"),
+        ],
+    );
+    let cur = t.state().current.unwrap();
+    assert_eq!(cur.name.as_deref(), Some("Something New"));
+    assert_eq!((cur.tier, cur.duration_secs), (Some(6), 121));
+}
+
+#[test]
+fn leaving_to_non_map_area_ends_session_and_hideout_deaths_dont_count() {
+    let mut t = tracker();
+    feed(
+        &mut t,
+        &[
+            generated("22:00:00", 80, "MapFortress", 9),
+            generated("22:05:00", 65, "HideoutFelled", 1),
+            death("22:05:30"),
+            generated("22:06:00", 1, "G1_1", 3),
+        ],
+    );
+    let s = t.state();
+    assert!(s.current.is_none());
+    assert_eq!((s.history[0].deaths, s.history[0].duration_secs), (0, 300));
+    assert!(serde_json::to_string(&s).unwrap().contains(r#""area_id":"MapFortress""#));
+}
+
+#[test]
+fn pinnacle_arenas_belong_to_bosses() {
+    let mut t = tracker();
+    feed(
+        &mut t,
+        &[
+            generated("23:00:00", 65, "HideoutFelled", 1),
+            generated("23:01:00", 80, "MapUberBoss_IronCitadel", 4),
+            death("23:02:00"),
+        ],
+    );
+    let s = t.state();
+    assert!(s.current.is_none() && s.history.is_empty());
+}
+
+// Exiled-Exchange-2 renderer/specs/Parser/items.ts fixture `RareMap` (lines 777-800), advanced copy (Ctrl+Alt+C).
+// UNVERIFIED: fixture predates 0.5; confirm by copying a waystone in the current client.
+const RARE: &str = "Item Class: Waystones\r\nRarity: Rare\r\nDesolate Route\r\nWaystone (Tier 14)\r\n--------\r\n\
+Revives Available: 2 (augmented)\r\nPack Size: +34% (augmented)\r\nRare Monsters: +28% (augmented)\r\n\
+Waystone Drop Chance: +75% (augmented)\r\n--------\r\nItem Level: 80\r\n--------\r\n\
+{ Prefix Modifier \"Shocking\" (Tier: 1) }\r\nArea has patches of Shocked Ground — Unscalable Value\r\n\
+{ Prefix Modifier \"Painful\" (Tier: 1) }\r\n28(26-30)% increased Monster Damage\r\n\
+{ Suffix Modifier \"of Splitting\" (Tier: 2) }\r\nMonsters fire 2 additional Projectiles\r\n\
+{ Suffix Modifier \"of Destruction\" (Tier: 1) }\r\nMonsters have 293(260-300)% increased Critical Hit Chance\r\n\
++26(26-30)% to Monster Critical Damage Bonus\r\n--------\r\n\
+Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.\r\n";
+
+#[test]
+fn rare_waystone() {
+    let w = parse_waystone(&parse_item_text(RARE).unwrap()).unwrap();
+    assert_eq!((w.tier, w.item_level, w.corrupted), (14, Some(80), false));
+    assert_eq!(w.rarity, Rarity::Rare);
+    assert_eq!(w.name.as_deref(), Some("Desolate Route"));
+    assert_eq!(w.stats.revives_available, Some(2));
+    assert_eq!(w.stats.pack_size, Some(34));
+    assert_eq!(w.stats.rare_monsters, Some(28));
+    assert_eq!(w.stats.waystone_drop_chance, Some(75));
+    assert_eq!(w.stats.item_rarity, None);
+    assert_eq!(w.mods.len(), 5);
+    assert_eq!(w.mods[2], "Monsters fire 2 additional Projectiles");
+}
+
+#[test]
+fn normal_corrupted_waystone_and_non_waystone() {
+    // UNVERIFIED: built from the RareMap fixture's layout; "Corrupted" closing section as in EE2's RareMapFakeAllProps.
+    let w = parse_waystone(
+        &parse_item_text("Item Class: Waystones\nRarity: Normal\nWaystone (Tier 3)\n--------\nItem Level: 68\n--------\nCorrupted\n")
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!((w.tier, w.corrupted, w.name, w.mods.len()), (3, true, None, 0));
+    let ring = parse_item_text("Item Class: Rings\nRarity: Rare\nDoom Loop\nRuby Ring\n--------\n+70 to maximum Life").unwrap();
+    assert_eq!(parse_waystone(&ring), None);
+}
