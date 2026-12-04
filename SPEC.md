@@ -23,7 +23,7 @@ exile-hub-2/
     ├── eh2-builds/         # FASE 3 — import PoB (PoE 2)  (pronto)
     ├── eh2-endgame/        # FASE 3 — Atlas, waystones, tiers  (pronto)
     ├── eh2-bosses/         # FASE 3 — pinnacles + sessões  (pronto)
-    └── eh2-app/            # FASE 4 — UI, liga tudo
+    └── eh2-app/            # FASE 4 — UI, liga tudo  (pronto)
 ```
 
 Dependências comuns ficam em `[workspace.dependencies]` (hoje: `serde`, `serde_json`).
@@ -160,6 +160,13 @@ Em aberto:
 5. **Vitória sobre pinnacle**: o log tem falas de chefe (`[INFO Client N] Jamanra, the Abomination: The Maraketh will pay!`),
    mas o core descarta essas linhas. Um evento `NpcDialogue { speaker, text }` só entra no core quando houver fonte para a
    fala de morte de cada pinnacle (log real ou página com as falas). Até lá o `eh2-bosses` devolve `outcome: unknown`.
+
+6. **`TradeClient::set_user_agent`** no `eh2-price-check`, pedido pelo `eh2-app`: hoje trocar o contato recria o cliente
+   (só depois do bloqueio passar) e perde o cache.
+7. **Redirecionamentos do `ureq`**: o `UreqTransport` segue redirect para qualquer host; um site de build poderia mandar
+   o download para fora da lista do `raw_code_url`.
+8. **Decisão do usuário**: updater do Tauri com assinatura e download de `data/*.json` novos precisam de chave e de um
+   lugar para publicar (por exemplo, GitHub Releases).
 
 Fonte de verdade: `cargo run -p eh2-core --example tail -- --replay` num PC com o jogo.
 
