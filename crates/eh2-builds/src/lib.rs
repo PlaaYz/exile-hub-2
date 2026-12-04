@@ -9,6 +9,8 @@ use serde::Serialize;
 
 /// Decompressed XML larger than this is refused (zlib bomb guard; real builds are well under 1 MiB).
 const MAX_XML_BYTES: u64 = 16 * 1024 * 1024;
+/// PoB builds nest about 6 levels; roxmltree recurses per level and can overflow the stack.
+const MAX_XML_DEPTH: usize = 256;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BuildError {
@@ -20,6 +22,8 @@ pub enum BuildError {
     /// Decompressed data is not UTF-8.
     Utf8,
     Xml(String),
+    /// XML nested deeper than `MAX_XML_DEPTH` (would overflow the stack in the parser).
+    TooDeep,
     /// XML parsed, but it is not a PoB build (`<PathOfBuilding2>` with `<Build>`).
     NotABuild,
 }
@@ -32,6 +36,7 @@ impl fmt::Display for BuildError {
             Self::TooLarge => write!(f, "o build é grande demais"),
             Self::Utf8 => write!(f, "o build não é texto UTF-8"),
             Self::Xml(e) => write!(f, "XML do build inválido: {e}"),
+            Self::TooDeep => write!(f, "o XML do build tem níveis aninhados demais"),
             Self::NotABuild => write!(f, "o texto não é um build do Path of Building do PoE 2"),
         }
     }
@@ -153,6 +158,9 @@ pub struct SlotItem {
 
 impl Build {
     pub fn from_xml(xml: &str) -> Result<Build, BuildError> {
+        if xml_depth(xml) > MAX_XML_DEPTH {
+            return Err(BuildError::TooDeep);
+        }
         let doc = Document::parse(xml).map_err(|e| BuildError::Xml(e.to_string()))?;
         let root = doc.root_element();
         let build = child(root, "Build").filter(|_| root.has_tag_name("PathOfBuilding2")).ok_or(BuildError::NotABuild)?;
@@ -202,6 +210,54 @@ impl Build {
             tree_version: spec.and_then(|s| s.attribute("treeVersion")).map(str::to_owned),
         })
     }
+}
+
+/// Maximum element nesting, by a plain scan of tags (comments, CDATA, `<?..?>` and `<!..>` skipped).
+/// Malformed input only needs to be counted, not validated: the parser rejects it afterwards.
+fn xml_depth(xml: &str) -> usize {
+    let (mut depth, mut max, mut rest) = (0usize, 0usize, xml);
+    while let Some(i) = rest.find('<') {
+        rest = &rest[i..];
+        let skip_to = |end: &str| rest.find(end).map_or(rest.len(), |j| j + end.len());
+        let n = if rest.starts_with("<!--") {
+            skip_to("-->")
+        } else if rest.starts_with("<![CDATA[") {
+            skip_to("]]>")
+        } else if rest.starts_with("<?") {
+            skip_to("?>")
+        } else if rest.starts_with("<!") || rest.starts_with("</") {
+            depth = depth.saturating_sub(usize::from(rest.starts_with("</")));
+            skip_to(">")
+        } else {
+            // Open tag: find its `>` outside quoted attribute values.
+            let mut quote = None;
+            let end = rest.char_indices().skip(1).find(|&(_, c)| match quote {
+                Some(q) => {
+                    if c == q {
+                        quote = None;
+                    }
+                    false
+                }
+                None if c == '"' || c == '\'' => {
+                    quote = Some(c);
+                    false
+                }
+                None => c == '>',
+            });
+            match end {
+                Some((j, _)) => {
+                    if !rest[..j].ends_with('/') {
+                        depth += 1;
+                        max = max.max(depth);
+                    }
+                    j + 1
+                }
+                None => rest.len(),
+            }
+        };
+        rest = &rest[n..];
+    }
+    max
 }
 
 fn child<'a, 'i>(n: Node<'a, 'i>, tag: &str) -> Option<Node<'a, 'i>> {
@@ -257,11 +313,11 @@ fn clipboard_text(raw: &str) -> Option<String> {
         "NORMAL" => "Normal",
         "MAGIC" => "Magic",
         "RARE" => "Rare",
-        "UNIQUE" => "Unique",
-        "RELIC" => "Relic",
+        // The game copies relics as `Rarity: Unique` (PoB-PoE2 src/Classes/Item.lua:504-511 detects them by "Foil Unique").
+        "UNIQUE" | "RELIC" => "Unique",
         _ => rarity,
     };
-    let header = if matches!(rarity, "Rare" | "Unique" | "Relic") { 2 } else { 1 };
+    let header = if matches!(rarity, "Rare" | "Unique") { 2 } else { 1 };
     let mut out = format!("Rarity: {rarity}");
     for _ in 0..header {
         out.push('\n');
@@ -278,6 +334,21 @@ fn clipboard_text(raw: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn depth_scan() {
+        assert_eq!(xml_depth("<?xml version=\"1.0\"?><a x=\"<b>\"><!-- <c> --><b/><![CDATA[<d>]]></a>"), 1);
+        assert_eq!(xml_depth("<a><b><c></c></b><b/></a>"), 3);
+    }
+
+    #[test]
+    fn deep_xml_is_refused_without_overflow() {
+        let xml = format!("<PathOfBuilding2>{}", "<a>".repeat(100_000));
+        let r = std::thread::Builder::new().stack_size(256 * 1024).spawn(move || Build::from_xml(&xml)).unwrap().join().unwrap();
+        assert_eq!(r, Err(BuildError::TooDeep));
+        let ok = format!("<PathOfBuilding2><Build className=\"Witch\"/>{}{}</PathOfBuilding2>", "<a>".repeat(250), "</a>".repeat(250));
+        assert!(Build::from_xml(&ok).is_ok());
+    }
 
     #[test]
     fn base64_both_alphabets() {
