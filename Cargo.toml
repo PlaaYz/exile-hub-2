@@ -1,6 +1,15 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+# eh2-app keeps its Rust crate in src-tauri/ (ui/ beside it), so members are listed
+members = [
+    "crates/eh2-core",
+    "crates/eh2-campaign",
+    "crates/eh2-price-check",
+    "crates/eh2-builds",
+    "crates/eh2-endgame",
+    "crates/eh2-bosses",
+    "crates/eh2-app/src-tauri",
+]
 
 [workspace.package]
 edition = "2024"

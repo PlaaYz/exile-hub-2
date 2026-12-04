@@ -12,7 +12,7 @@ Repositório separado do Exile Hub atual. Nenhum agente toca no projeto do PoE 1
 
 ```
 exile-hub-2/
-├── Cargo.toml              # workspace (members = crates/*) — só o orquestrador edita
+├── Cargo.toml              # workspace (members listados) — só o orquestrador edita
 ├── SPEC.md                 # este arquivo — só o orquestrador edita
 ├── CLAUDE.md             # como a gente trabalha (stack, agentes, regras do produto)
 ├── data/               # rotas, tiers e bosses em JSON com `game_version` (cada módulo cuida do seu)
@@ -241,3 +241,34 @@ o app passa o texto (JSON de dados, código do PoB, texto do clipboard).
 - `BossTracker` implementa `Module` (id `"bosses"`): sessão de `AreaGenerated` da arena até sair dela. Guarda o chefe,
   as tentativas (entradas na mesma arena), as mortes e a duração. `state()` traz a sessão atual e o histórico (`Serialize`).
 - Matar o chefe só conta se houver linha de log que prove; sem prova o resultado fica `unknown`.
+
+---
+
+## 9. Contratos da fase 4 — `eh2-app`
+
+Tauri 2. Rust em `crates/eh2-app/src-tauri` (pacote `eh2-app`), interface em `crates/eh2-app/ui` (HTML/CSS/TS, Vite).
+Toda regra de jogo fica nos crates; a UI só mostra estado e chama comandos.
+
+- **Log**: na inicialização, `paths::find_client_log` (caminho escolhido pelo usuário nas Configurações tem prioridade),
+  `LogTailer::open_at_end` e `EventBus::pump` numa thread. Cada módulo (`CampaignTracker`, `MapTracker`, `BossTracker`)
+  recebe os eventos e, quando o estado muda, o app emite um evento Tauri com o `state()` serializado
+  (`campaign://state`, `endgame://state`, `bosses://state`). Log não encontrado vira aviso na tela, não erro fatal.
+- **Dados**: `data/*.json` embutidos no binário (`include_str!`). Se existir uma cópia em `<app_data>/data/<nome>.json`
+  e ela carregar sem erro, ela vale. O download de dados novos fica para quando houver onde hospedar (pendência).
+- **Price check**: atalho global configurável (padrão `Ctrl+D`). O usuário copia o item com `Ctrl+C` no jogo e aperta o atalho:
+  o app lê o clipboard e chama `TradeClient::price`. **O app nunca simula tecla nem clique** (uma tecla = uma ação, a do usuário).
+  Liga escolhida nas Configurações (lista de `/api/trade2/data/leagues`, buscada uma vez por sessão).
+  `User-Agent`: `ExileHub2/<versão> (contato: <contato>)`; o contato vem das Configurações e começa vazio —
+  sem contato o price check não chama a API e pede para preencher. Nenhum contato fixo no código.
+  `/api/trade2/data/stats` é baixado no máximo uma vez por dia e guardado em `<app_data>`.
+- **Builds**: colar código ou link; link é baixado pelo app (só os sites do `raw_code_url`), código passa por `decode_code`.
+- **Configurações** em `<app_data>/settings.json`: caminho do log, liga, contato, atalho do price check.
+- **Relatar bug**: botão que monta um texto com versão do app, `game_version` de cada `data/*.json` e os últimos 50 eventos
+  reconhecidos (`LogRecord`), **sem** `Whisper` e sem o Client.txt. Copia para o clipboard e salva em `<app_data>`;
+  não envia nada pela rede.
+- **Interface** pt-BR, abas: Campanha, Price check, Builds, Endgame, Bosses, Configurações.
+- **Lançador**: `abrir.bat` na raiz abre a janela com um duplo clique (compila o que faltar).
+- **Fora desta fase** (pendência, depende de decisão do usuário): updater do Tauri com assinatura (precisa de chave
+  e de onde publicar) e download de dados novos.
+- Portão da fase: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` e o build da UI
+  (`npm run build` em `crates/eh2-app`, com `tsc --noEmit` sem erro).
