@@ -43,6 +43,11 @@ pub fn user_agent(contact: &str) -> String {
     }
 }
 
+/// Downloads fora da GGG (links de build): o contato é só para a API de trade, não vai para pobb.in, pastebin...
+pub fn download_user_agent() -> String {
+    user_agent("")
+}
+
 /// Um arquivo de dados: o texto embutido no binário e de onde veio.
 pub struct Loaded<T> {
     pub value: T,
@@ -138,6 +143,12 @@ mod tests {
         assert_eq!(user_agent(""), format!("ExileHub2/{APP_VERSION}"));
         assert_eq!(user_agent("  "), format!("ExileHub2/{APP_VERSION}"));
         assert_eq!(user_agent(" exile@example.com "), format!("ExileHub2/{APP_VERSION} (contato: exile@example.com)"));
+    }
+
+    #[test]
+    fn build_links_never_carry_contact() {
+        assert_eq!(download_user_agent(), format!("ExileHub2/{APP_VERSION}"));
+        assert!(!download_user_agent().contains("contato"));
     }
 
     #[test]

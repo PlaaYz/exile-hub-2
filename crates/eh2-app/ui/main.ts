@@ -13,6 +13,7 @@ type Snapshot = {
   app_version: string;
   settings: Settings;
   log_path: string | null;
+  shortcut_error: string | null;
   states: { campaign?: CampaignState; endgame?: EndgameState; bosses?: BossState };
   data: { name: string; game_version: string; local: boolean }[];
 };
@@ -177,6 +178,7 @@ invoke<Snapshot>("snapshot").then((s) => {
   document.title = `Exile Hub 2 ${s.app_version}`;
   fillSettings(s.settings);
   renderLog(s.log_path);
+  if (s.shortcut_error) $("config-msg").textContent = `${s.shortcut_error}. Troque o atalho e salve.`;
   if (s.states.campaign) renderCampaign(s.states.campaign);
   if (s.states.endgame) renderEndgame(s.states.endgame);
   if (s.states.bosses) renderBosses(s.states.bosses);

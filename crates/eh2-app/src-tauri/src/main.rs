@@ -17,7 +17,7 @@ use std::{
 use eh2_bosses::BossTracker;
 use eh2_campaign::CampaignTracker;
 use eh2_core::{DEFAULT_TICK, EventBus, GameEvent, LogRecord, LogTailer, Module, RateGate, parse_item_text, paths};
-use eh2_price_check::{StatIndex, TradeClient, Transport, UreqTransport};
+use eh2_price_check::{PriceError, StatIndex, TradeClient, Transport, UreqTransport};
 use logic::{GameData, RECENT_EVENTS, Settings, user_agent};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -25,12 +25,16 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 const SITE: &str = "https://www.pathofexile.com";
+/// Bloqueio depois de um 429 sem cabeçalhos de limite (mesmo valor do eh2-price-check).
+const BLIND_429_WAIT: u64 = 10;
 const STATS_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
 struct Trade {
     user_agent: String,
     client: TradeClient<UreqTransport>,
     stats_at: Option<SystemTime>,
+    /// Fim do último `RateLimited`: até lá o cliente (e os gates dele) não é trocado.
+    blocked_until: Option<Instant>,
 }
 
 struct AppState {
@@ -46,6 +50,8 @@ struct AppState {
     /// Ligas e stats da trade: outra política de limite que search/fetch.
     data_gate: Mutex<RateGate>,
     leagues: Mutex<Option<Vec<String>>>,
+    /// Erro ao registrar o atalho (mostrado na aba Configurações).
+    shortcut_error: Mutex<Option<String>>,
 }
 
 /// Mutex envenenado (um thread caiu) não derruba o app: o dado continua utilizável.
@@ -60,36 +66,42 @@ fn start_log(app: &AppHandle) {
     let user = lock(&st.settings).log_path.trim().to_owned();
     let path = paths::find_client_log((!user.is_empty()).then_some(Path::new(&user)));
     let stop = Arc::new(AtomicBool::new(false));
+    // segurando `states`: a thread do log antigo confere o stop sob o mesmo lock, então não publica mais nada
+    let mut states = lock(&st.states);
     std::mem::replace(&mut *lock(&st.log_stop), stop.clone()).store(true, Ordering::Relaxed);
     *lock(&st.log_path) = path.clone();
     lock(&st.recent).clear();
+    states.clear();
 
     let mut campaign = CampaignTracker::new(st.data.route.clone());
     let mut endgame = eh2_endgame::MapTracker::new(st.data.endgame.clone());
     let mut bosses = BossTracker::new(st.data.bosses.clone());
-    let publish = move |app: &AppHandle, c: &CampaignTracker, e: &eh2_endgame::MapTracker, b: &BossTracker| {
+    let publish = move |app: &AppHandle, states: &mut serde_json::Map<String, Value>, c: &CampaignTracker, e: &eh2_endgame::MapTracker, b: &BossTracker| {
         for (id, state) in [("campaign", json!(c.state())), ("endgame", json!(e.state())), ("bosses", json!(b.state()))] {
-            let st = app.state::<AppState>();
-            let mut states = lock(&st.states);
             if states.get(id) != Some(&state) {
                 let _ = app.emit(&format!("{id}://state"), &state);
                 states.insert(id.into(), state);
             }
         }
     };
-    publish(app, &campaign, &endgame, &bosses);
+    publish(app, &mut states, &campaign, &endgame, &bosses);
     let _ = app.emit("log://status", path.as_ref().map(|p| p.display().to_string()));
+    drop(states);
     let Some(path) = path else { return };
 
     let bus = EventBus::new();
     let rx = bus.subscribe();
-    thread::spawn(move || bus.pump(LogTailer::open_at_end(path), DEFAULT_TICK, &stop));
+    let pump_stop = stop.clone();
+    thread::spawn(move || bus.pump(LogTailer::open_at_end(path), DEFAULT_TICK, &pump_stop));
     let app = app.clone();
-    // termina sozinho quando o pump para (o bus cai e o canal fecha)
     thread::spawn(move || {
         for rec in rx {
+            let st = app.state::<AppState>();
+            let mut states = lock(&st.states);
+            if stop.load(Ordering::Relaxed) {
+                break;
+            }
             if !matches!(rec.event, GameEvent::Whisper { .. }) {
-                let st = app.state::<AppState>();
                 let mut recent = lock(&st.recent);
                 if recent.len() == RECENT_EVENTS {
                     recent.pop_front();
@@ -99,7 +111,7 @@ fn start_log(app: &AppHandle) {
             campaign.on_event(&rec);
             endgame.on_event(&rec);
             bosses.on_event(&rec);
-            publish(&app, &campaign, &endgame, &bosses);
+            publish(&app, &mut states, &campaign, &endgame, &bosses);
         }
     });
 }
@@ -117,7 +129,15 @@ fn http_get(url: &str, ua: &str, gate: Option<&Mutex<RateGate>>) -> Result<Strin
     }
     let resp = UreqTransport::default().request(url, ua, None).map_err(|e| e.to_string())?;
     if let Some(g) = gate.as_mut() {
-        g.update(|n| resp.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(n)).map(|(_, v)| v.clone()), Instant::now());
+        let now = Instant::now();
+        g.update(|n| resp.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(n)).map(|(_, v)| v.clone()), now);
+        if resp.status == 429 {
+            // 429 sem cabeçalhos de limite: bloqueia o gate nós mesmos, como o `send` do eh2-price-check
+            if g.wait(now).is_zero() {
+                g.update(|n| (n == "Retry-After").then(|| BLIND_429_WAIT.to_string()), now);
+            }
+            return Err(format!("Limite da API da GGG: espere {} s.", g.wait(now).as_secs().max(1)));
+        }
     }
     match resp.status {
         200..=299 => Ok(resp.body),
@@ -163,15 +183,25 @@ fn price_check(app: &AppHandle) -> Result<Value, String> {
         return Err("Escolha a liga nas Configurações.".into());
     }
     let mut trade = lock(&st.trade);
+    // shortcut: o eh2-price-check não tem `set_user_agent`; trocar o contato recria o cliente (gates e cache novos),
+    // então só deixamos trocar depois que o último bloqueio passou. Com `set_user_agent`, manter o cliente.
+    if let Some(wait) = trade.as_ref().filter(|t| t.user_agent != ua).and_then(|t| t.blocked_until).and_then(|u| u.checked_duration_since(Instant::now())) {
+        return Err(PriceError::RateLimited { wait }.to_string());
+    }
     let t = match trade.take() {
         Some(t) if t.user_agent == ua => trade.insert(t),
-        _ => trade.insert(Trade { user_agent: ua.clone(), client: TradeClient::new(UreqTransport::default(), ua.clone()), stats_at: None }),
+        _ => trade.insert(Trade { user_agent: ua.clone(), client: TradeClient::new(UreqTransport::default(), ua.clone()), stats_at: None, blocked_until: None }),
     };
     if t.stats_at.and_then(|at| at.elapsed().ok()).is_none_or(|age| age >= STATS_MAX_AGE) {
         t.client.set_stats(load_stats(&st, &ua)?);
         t.stats_at = Some(SystemTime::now());
     }
-    let result = t.client.price(&s.league, &item).map_err(|e| e.to_string())?;
+    let result = t.client.price(&s.league, &item).map_err(|e| {
+        if let PriceError::RateLimited { wait } = e {
+            t.blocked_until = Some(Instant::now() + wait);
+        }
+        e.to_string()
+    })?;
     Ok(json!({ "item": label, "result": result }))
 }
 
@@ -204,6 +234,7 @@ fn snapshot(st: State<'_, AppState>) -> Value {
         "settings": *lock(&st.settings),
         "log_path": lock(&st.log_path).as_ref().map(|p| p.display().to_string()),
         "states": *lock(&st.states),
+        "shortcut_error": lock(&st.shortcut_error).clone(),
         "data": st.data.versions.iter().map(|(n, v, o)| json!({ "name": n, "game_version": v, "local": o })).collect::<Vec<_>>(),
     })
 }
@@ -211,19 +242,18 @@ fn snapshot(st: State<'_, AppState>) -> Value {
 #[tauri::command]
 fn save_settings(app: AppHandle, st: State<'_, AppState>, settings: Settings) -> Result<(), String> {
     let old = lock(&st.settings).clone();
-    if settings.shortcut != old.shortcut
-        && let Err(e) = register_shortcut(&app, &settings.shortcut)
-    {
-        let _ = register_shortcut(&app, &old.shortcut);
-        return Err(e);
+    if settings.shortcut != old.shortcut || lock(&st.shortcut_error).is_some() {
+        if let Err(e) = register_shortcut(&app, &settings.shortcut) {
+            let _ = register_shortcut(&app, &old.shortcut);
+            return Err(e);
+        }
+        *lock(&st.shortcut_error) = None;
     }
     let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
     std::fs::write(st.dir.join("settings.json"), text).map_err(|e| format!("Não deu para salvar as configurações: {e}"))?;
-    let log_changed = settings.log_path != old.log_path;
     *lock(&st.settings) = settings;
-    if log_changed {
-        start_log(&app);
-    }
+    // sempre: o log pode ter aparecido depois que o app abriu
+    start_log(&app);
     Ok(())
 }
 
@@ -260,11 +290,11 @@ async fn leagues(app: AppHandle) -> Result<Vec<String>, String> {
 
 /// Código do PoB, XML ou link de um site conhecido (o app baixa só esses).
 #[tauri::command]
-async fn import_build(app: AppHandle, text: String) -> Result<eh2_builds::Build, String> {
+async fn import_build(text: String) -> Result<eh2_builds::Build, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let text = text.trim();
         let code = match eh2_builds::raw_code_url(text) {
-            Some(url) => http_get(&url, &user_agent(&lock(&app.state::<AppState>().settings).contact), None)?,
+            Some(url) => http_get(&url, &logic::download_user_agent(), None)?,
             None if text.starts_with("http") => return Err("Link de um site que o app não conhece. Cole o código do PoB.".into()),
             None => text.to_owned(),
         };
@@ -323,10 +353,8 @@ fn main() {
                 trade: Mutex::default(),
                 data_gate: Mutex::new(RateGate::new()),
                 leagues: Mutex::default(),
+                shortcut_error: Mutex::new(register_shortcut(app.handle(), &shortcut).err()),
             });
-            if let Err(e) = register_shortcut(app.handle(), &shortcut) {
-                eprintln!("{e}");
-            }
             start_log(app.handle());
             Ok(())
         })
