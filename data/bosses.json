@@ -1,0 +1,72 @@
+{
+ "game_version": "poe2_production/tags/4.5.0b",
+ "pinnacles": [
+  {
+   "name": "The Arbiter of Ash",
+   "area_id": "MapUberBoss_Monolith",
+   "area_name": "The Burning Monolith",
+   "level": 74,
+   "entry": "Completar o Ancient Gateway e usar três Crisis Fragments diferentes: Faded (Copper Citadel, Jamanra), Ancient (Iron Citadel, Count Geonor) e Weathered (Stone Citadel, Doryani)",
+   "verified": false,
+   "sources": ["https://poe2db.tw/us/The_Burning_Monolith"]
+  },
+  {
+   "name": "Xesht, We That Are One",
+   "area_id": "BreachDomain_01",
+   "area_name": "Twisted Domain",
+   "level": 79,
+   "entry": "Breachstone (chave de Breach); quantidade e receita não confirmadas",
+   "verified": false,
+   "sources": ["https://poe2db.tw/us/Twisted_Domain", "https://poe2db.tw/us/Breach"]
+  },
+  {
+   "name": "The Bodach",
+   "area_id": "MapUberBoss_Ritual",
+   "area_name": "Caer Tarth",
+   "level": 79,
+   "entry": "Head of the King, montada com as partes que os mapas do Rite of the Nameless dão; quantidade não confirmada",
+   "verified": false,
+   "sources": ["https://poe2db.tw/us/Caer_Tarth", "https://poe2db.tw/us/Ritual"]
+  },
+  {
+   "name": "Olroth, Origin of the Fall",
+   "area_id": "ExpeditionLeagueBoss",
+   "area_name": "Kalguuran Tomb",
+   "level": 80,
+   "entry": "Logbook de Expedition (guia de terceiros fala em nível de área 79+); não confirmado no poe2db",
+   "verified": false,
+   "sources": ["https://poe2db.tw/us/Kalguuran_Tomb", "https://poe2db.tw/us/Expedition"]
+  },
+  {
+   "name": "The King in the Mists",
+   "entry": "An Audience with the King (guia de terceiros); arena, id e nível não achados",
+   "verified": false,
+   "sources": ["https://poe2db.tw/us/Ritual", "https://timesaver.gg/blog/poe2-pinnacle-bosses-guide"]
+  },
+  {
+   "name": "Kosis, The Revelation",
+   "entry": "Chave que sai ao completar um Simulacrum (Delirium); arena, id e nível não achados",
+   "verified": false,
+   "sources": ["https://poe2db.tw/us/Delirium"]
+  },
+  {
+   "name": "Zarokh, the Temporal",
+   "entry": "Barya de nível alto no Trial of the Sekhemas (os guias divergem: 74+, 75+ ou 78+); arena, id e nível não achados",
+   "verified": false,
+   "sources": ["https://timesaver.gg/blog/poe2-pinnacle-bosses-guide"]
+  },
+  {
+   "name": "Atziri",
+   "area_name": "Atziri's Chamber",
+   "entry": "Completar a Royal Access Chamber no templo da Incursion (IncursionTemple); id e nível da câmara não achados",
+   "verified": false,
+   "sources": ["https://poe2db.tw/us/Atziris_Temple"]
+  },
+  {
+   "name": "The Arbiter of Divinity",
+   "entry": "Missão na Fortress: coletar Divine Power e ativar um Ancient Mechanism; arena, id, nível e entrada não achados",
+   "verified": false,
+   "sources": ["https://poe2db.tw/us/Arbiter_of_Divinity"]
+  }
+ ]
+}
