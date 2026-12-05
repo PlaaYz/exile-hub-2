@@ -161,10 +161,8 @@ Em aberto:
    mas o core descarta essas linhas. Um evento `NpcDialogue { speaker, text }` só entra no core quando houver fonte para a
    fala de morte de cada pinnacle (log real ou página com as falas). Até lá o `eh2-bosses` devolve `outcome: unknown`.
 
-6. **`TradeClient::set_user_agent`** no `eh2-price-check`, pedido pelo `eh2-app`: hoje trocar o contato recria o cliente
-   (só depois do bloqueio passar) e perde o cache.
-7. **Redirecionamentos do `ureq`**: o `UreqTransport` segue redirect para qualquer host; um site de build poderia mandar
-   o download para fora da lista do `raw_code_url`.
+6. ~~`set_user_agent`~~ e 7. ~~redirecionamentos do `ureq`~~ — resolvidos em 05/12: trocar o contato mantém gates e cache;
+   o download de build só segue até 3 redirects para o mesmo esquema e host, e a API da GGG não segue nenhum.
 8. **Decisão do usuário**: updater do Tauri com assinatura e download de `data/*.json` novos precisam de chave e de um
    lugar para publicar (por exemplo, GitHub Releases).
 
