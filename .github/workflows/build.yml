@@ -1,0 +1,80 @@
+# Testes em todo push/PR. O instalador só quando rodado à mão (Actions > Build > Run workflow): sai
+# assinado para o updater com o secret TAURI_SIGNING_PRIVATE_KEY (conteúdo do exile-hub-2.key, nunca
+# commitado) e vira uma release v<versão> com instalador, .sig e latest.json.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "Notas da versão (latest.json)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: crates/eh2-app/package-lock.json
+      - run: npm ci
+        working-directory: crates/eh2-app
+      - run: npm run build
+        working-directory: crates/eh2-app
+      - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  release:
+    needs: test
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: crates/eh2-app/package-lock.json
+      - run: npm ci
+        working-directory: crates/eh2-app
+      - name: Instalador assinado
+        run: npx tauri build
+        working-directory: crates/eh2-app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+      - name: Arquivos da release
+        # as notas passam por variável de ambiente, nunca direto no comando
+        run: node scripts/release.mjs "$env:RELEASE_NOTES"
+        env:
+          RELEASE_NOTES: ${{ inputs.notes }}
+      - name: Publicar release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+        run: |
+          v=$(node -p "require('./release/latest.json').version")
+          gh release create "v$v" release/* --title "Exile Hub 2 $v" --notes "${RELEASE_NOTES:-Exile Hub 2 $v}" --target "$GITHUB_SHA"
