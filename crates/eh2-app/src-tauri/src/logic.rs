@@ -107,6 +107,26 @@ pub const CAMPAIGN_JSON: &str = include_str!("../../../../data/campaign.json");
 pub const ENDGAME_JSON: &str = include_str!("../../../../data/endgame.json");
 pub const BOSSES_JSON: &str = include_str!("../../../../data/bosses.json");
 
+/// De onde o app baixa os `data/*.json` novos (regra 3: dados novos sem release).
+pub const DATA_URL: &str = "https://raw.githubusercontent.com/PlaaYz/exile-hub-2/main/data/";
+
+/// `game_version` de um arquivo de dados, validado com o mesmo parser do `load_all`.
+fn data_version(name: &str, text: &str) -> Result<String, String> {
+    let e = |e: &dyn std::fmt::Display| format!("{name}: {e}");
+    match name {
+        "campaign.json" => Route::from_json(text).map(|v| v.game_version).map_err(|x| e(&x)),
+        "endgame.json" => EndgameData::from_json(text).map(|v| v.game_version).map_err(|x| e(&x)),
+        "bosses.json" => Bosses::from_json(text).map(|v| v.game_version).map_err(|x| e(&x)),
+        _ => Err(format!("{name}: arquivo de dados desconhecido")),
+    }
+}
+
+/// Grava o arquivo baixado? Só se parsear e o `game_version` for outro que o atual. Devolve a versão nova.
+/// shortcut: compara por diferença, não por ordem (os formatos de versão variam entre arquivos); o repositório é a fonte.
+pub fn data_to_write(name: &str, text: &str, current: &str) -> Option<String> {
+    data_version(name, text).ok().filter(|v| v != current)
+}
+
 pub struct GameData {
     pub route: Route,
     pub endgame: EndgameData,
@@ -213,6 +233,21 @@ mod tests {
         assert!(!text.contains("segredo") && !text.contains("whisper"));
         assert!(text.contains("Últimos eventos do log (50)"));
         assert!(text.contains("\"level\":60") && !text.contains("\"level\":10}"));
+    }
+
+    #[test]
+    fn downloaded_data_written_only_if_valid_and_new() {
+        let cur = Bosses::from_json(BOSSES_JSON).unwrap().game_version;
+        assert_eq!(data_to_write("bosses.json", "{ quebrado", &cur), None, "inválido não grava");
+        assert_eq!(data_to_write("bosses.json", CAMPAIGN_JSON, &cur), None, "outro formato não grava");
+        assert_eq!(data_to_write("bosses.json", BOSSES_JSON, &cur), None, "mesma versão não grava");
+        let mut v: serde_json::Value = serde_json::from_str(BOSSES_JSON).unwrap();
+        v["game_version"] = "0.9.9".into();
+        assert_eq!(data_to_write("bosses.json", &v.to_string(), &cur).as_deref(), Some("0.9.9"), "versão nova grava");
+        assert_eq!(data_to_write("outro.json", BOSSES_JSON, ""), None);
+        for (name, text) in ["campaign.json", "endgame.json", "bosses.json"].iter().zip([CAMPAIGN_JSON, ENDGAME_JSON, BOSSES_JSON]) {
+            assert!(data_to_write(name, text, "").is_some(), "{name} embutido parseia");
+        }
     }
 
     #[test]

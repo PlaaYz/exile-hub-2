@@ -23,12 +23,15 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_updater::UpdaterExt;
 
 const SITE: &str = "https://www.pathofexile.com";
 /// Bloqueio depois de um 429 sem cabeçalhos de limite (mesmo valor do eh2-price-check).
 const BLIND_429_WAIT: u64 = 10;
 const MAX_REDIRECTS: usize = 3;
 const STATS_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+/// Checagem automática de dados novos: no máximo uma vez por dia (hora guardada no mtime deste arquivo).
+const DATA_CHECK_FILE: &str = "data-check.txt";
 
 struct Trade {
     user_agent: String,
@@ -129,7 +132,7 @@ fn download(url: &str) -> Result<String, String> {
         let location = resp.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("Location")).map(|(_, v)| v.as_str()).unwrap_or_default();
         url = logic::same_host_redirect(&url, location)?;
     }
-    Err(format!("Redirecionamentos demais (mais de {MAX_REDIRECTS}) ao baixar a build."))
+    Err(format!("Redirecionamentos demais (mais de {MAX_REDIRECTS}) ao baixar {url}."))
 }
 
 fn ok_body(url: &str, status: u16, body: String) -> Result<String, String> {
@@ -182,6 +185,62 @@ fn load_stats(st: &AppState, ua: &str) -> Result<StatIndex, String> {
             Ok(idx)
         }
         Err(e) => cached().ok_or(e),
+    }
+}
+
+// ---------- atualização (app e dados) ----------
+
+/// Uma checagem ao abrir; erro de rede só vai para o log.
+async fn check_app_update(app: AppHandle) {
+    let found = match app.updater() {
+        Ok(u) => u.check().await.map_err(|e| e.to_string()),
+        Err(e) => Err(e.to_string()),
+    };
+    match found {
+        Ok(Some(u)) => {
+            let _ = app.emit("update://available", json!({ "version": u.version, "notes": u.body }));
+        }
+        Ok(None) => {}
+        Err(e) => eprintln!("updater: {e}"),
+    }
+}
+
+/// Baixa `data/*.json` do repositório e grava em `<app_data>/data` só o que parsear e tiver outra `game_version`.
+/// Escreve num `.tmp` e renomeia: nunca fica arquivo quebrado. Vale na próxima abertura.
+fn update_data_files(app: &AppHandle) -> Result<Vec<String>, String> {
+    let st = app.state::<AppState>();
+    let _ = std::fs::write(st.dir.join(DATA_CHECK_FILE), "");
+    let dir = st.dir.join("data");
+    // versões que a próxima abertura carregaria (inclui o que já foi gravado nesta sessão)
+    let current = logic::load_all(&dir)?.versions;
+    let mut changed = Vec::new();
+    let mut errors = Vec::new();
+    for (name, version, _) in &current {
+        let text = match download(&format!("{}{name}", logic::DATA_URL)) {
+            Ok(t) => t,
+            Err(e) => {
+                errors.push(e);
+                continue;
+            }
+        };
+        if logic::data_to_write(name, &text, version).is_none() {
+            continue;
+        }
+        let tmp = dir.join(format!("{name}.tmp"));
+        match std::fs::write(&tmp, &text).and_then(|_| std::fs::rename(&tmp, dir.join(name))) {
+            Ok(()) => changed.push(name.clone()),
+            Err(e) => {
+                let _ = std::fs::remove_file(&tmp);
+                errors.push(format!("Não deu para gravar {name}: {e}"));
+            }
+        }
+    }
+    if !changed.is_empty() {
+        let _ = app.emit("data://updated", &changed);
+    }
+    match errors.is_empty() || !changed.is_empty() {
+        true => Ok(changed),
+        false => Err(errors.join(" ")),
     }
 }
 
@@ -313,6 +372,21 @@ async fn import_build(text: String) -> Result<eh2_builds::Build, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Baixa e instala a versão nova (assinatura conferida pelo plugin) e reinicia o app.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| format!("Não deu para buscar a atualização: {e}"))?;
+    let update = update.ok_or("Nenhuma versão nova.")?;
+    update.download_and_install(|_, _| {}, || {}).await.map_err(|e| format!("Não deu para instalar a atualização: {e}"))?;
+    app.restart()
+}
+
+/// Botão "Buscar dados novos": devolve os arquivos trocados (valem na próxima abertura).
+#[tauri::command]
+async fn update_data(app: AppHandle) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || update_data_files(&app)).await.map_err(|e| e.to_string())?
+}
+
 /// Copia o relatório para o clipboard e salva em `<app_data>/relatorio-bug.txt`. Nada vai pela rede.
 #[tauri::command]
 fn bug_report(app: AppHandle, st: State<'_, AppState>) -> Result<String, String> {
@@ -343,6 +417,7 @@ fn main() {
                 })
                 .build(),
         )
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(dir.join("data"))?;
@@ -363,9 +438,20 @@ fn main() {
                 shortcut_error: Mutex::new(register_shortcut(app.handle(), &shortcut).err()),
             });
             start_log(app.handle());
+            tauri::async_runtime::spawn(check_app_update(app.handle().clone()));
+            let st = app.state::<AppState>();
+            let checked = std::fs::metadata(st.dir.join(DATA_CHECK_FILE)).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+            if checked.is_none_or(|age| age >= STATS_MAX_AGE) {
+                let app = app.handle().clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    if let Err(e) = update_data_files(&app) {
+                        eprintln!("dados: {e}");
+                    }
+                });
+            }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![snapshot, save_settings, check_price, leagues, import_build, bug_report])
+        .invoke_handler(tauri::generate_handler![snapshot, save_settings, check_price, leagues, import_build, install_update, update_data, bug_report])
         .run(tauri::generate_context!());
     if let Err(e) = result {
         eprintln!("Exile Hub 2 não abriu: {e}");
