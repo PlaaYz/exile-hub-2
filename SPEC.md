@@ -163,8 +163,8 @@ Em aberto:
 
 6. ~~`set_user_agent`~~ e 7. ~~redirecionamentos do `ureq`~~ — resolvidos em 05/12: trocar o contato mantém gates e cache;
    o download de build só segue até 3 redirects para o mesmo esquema e host, e a API da GGG não segue nenhum.
-8. **Decisão do usuário**: updater do Tauri com assinatura e download de `data/*.json` novos precisam de chave e de um
-   lugar para publicar (por exemplo, GitHub Releases).
+8. ~~Updater e hospedagem de dados~~ — resolvido em 05/12: GitHub Releases no repositório público `PlaaYz/exile-hub-2`
+   (ver seção 9, "Atualização"). Falta só provar ao vivo depois da primeira release.
 
 Fonte de verdade: `cargo run -p eh2-core --example tail -- --replay` num PC com o jogo.
 
@@ -260,7 +260,7 @@ Toda regra de jogo fica nos crates; a UI só mostra estado e chama comandos.
   recebe os eventos e, quando o estado muda, o app emite um evento Tauri com o `state()` serializado
   (`campaign://state`, `endgame://state`, `bosses://state`). Log não encontrado vira aviso na tela, não erro fatal.
 - **Dados**: `data/*.json` embutidos no binário (`include_str!`). Se existir uma cópia em `<app_data>/data/<nome>.json`
-  e ela carregar sem erro, ela vale. O download de dados novos fica para quando houver onde hospedar (pendência).
+  e ela carregar sem erro, ela vale. Dados novos vêm do `main` do GitHub (seção 9, "Atualização").
 - **Price check**: atalho global configurável (padrão `Ctrl+D`). O usuário copia o item com `Ctrl+C` no jogo e aperta o atalho:
   o app lê o clipboard e chama `TradeClient::price`. **O app nunca simula tecla nem clique** (uma tecla = uma ação, a do usuário).
   Liga escolhida nas Configurações (lista de `/api/trade2/data/leagues`, buscada uma vez por sessão).
@@ -274,7 +274,17 @@ Toda regra de jogo fica nos crates; a UI só mostra estado e chama comandos.
   não envia nada pela rede.
 - **Interface** pt-BR, abas: Campanha, Price check, Builds, Endgame, Bosses, Configurações.
 - **Lançador**: `abrir.bat` na raiz abre a janela com um duplo clique (compila o que faltar).
-- **Fora desta fase** (pendência, depende de decisão do usuário): updater do Tauri com assinatura (precisa de chave
-  e de onde publicar) e download de dados novos.
+- **Atualização**:
+  - App: `tauri-plugin-updater` checa uma vez ao abrir
+    `https://github.com/PlaaYz/exile-hub-2/releases/latest/download/latest.json` (assinatura minisign; a chave privada fica
+    em `%USERPROFILE%\.tauri\exile-hub-2.key`, sem senha, **nunca** no repositório — perdê-la impede atualizar quem já
+    instalou). Achou versão nova: evento `update://available`, e o comando `install_update` baixa, instala e reinicia.
+  - Dados: `data/*.json` de `https://raw.githubusercontent.com/PlaaYz/exile-hub-2/main/data/<nome>` ao abrir (no máximo
+    1x por dia) ou pelo botão "Buscar dados novos" (comando `update_data`, evento `data://updated`). Só grava em
+    `<app_data>/data` se o arquivo carregar e a `game_version` for diferente; valem na próxima abertura. Publicar dados
+    novos = commit no `main`, sem release.
+  - Release: Actions > Build > Run workflow (secret `TAURI_SIGNING_PRIVATE_KEY`, definido com `gh secret set` pelo Git
+    Bash) ou local: `tauri build` com a chave no ambiente e `node scripts/release.mjs "notas"`, que deixa em `release/`
+    o instalador, o `.sig` e o `latest.json` para subir numa release `v<versão>`. A versão vem de `[workspace.package]`.
 - Portão da fase: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` e o build da UI
   (`npm run build` em `crates/eh2-app`, com `tsc --noEmit` sem erro).
