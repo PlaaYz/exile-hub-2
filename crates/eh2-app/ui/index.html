@@ -19,6 +19,7 @@
       <button id="bug" title="Copia um relatório (versões e últimos eventos do log, sem whispers) e salva na pasta do app">Relatar bug</button>
     </header>
     <p id="aviso" class="aviso" hidden></p>
+    <p id="atualizacao" class="faixa" hidden><span id="atualizacao-texto"></span> <button id="atualizar">Atualizar</button></p>
     <main>
       <section id="campanha" role="tabpanel"></section>
       <section id="preco" role="tabpanel">
@@ -56,6 +57,8 @@
         </form>
         <h3>Dados</h3>
         <ul id="dados"></ul>
+        <button type="button" id="buscar-dados">Buscar dados novos</button>
+        <p id="dados-msg" aria-live="polite"></p>
       </section>
     </main>
     <script type="module" src="./main.ts"></script>

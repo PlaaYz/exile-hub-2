@@ -54,6 +54,8 @@ struct AppState {
     leagues: Mutex<Option<Vec<String>>>,
     /// Erro ao registrar o atalho (mostrado na aba Configurações).
     shortcut_error: Mutex<Option<String>>,
+    /// Versão nova achada ao abrir ({version, notes}), para a janela que carregar depois do evento.
+    update: Mutex<Option<Value>>,
 }
 
 /// Mutex envenenado (um thread caiu) não derruba o app: o dado continua utilizável.
@@ -198,7 +200,9 @@ async fn check_app_update(app: AppHandle) {
     };
     match found {
         Ok(Some(u)) => {
-            let _ = app.emit("update://available", json!({ "version": u.version, "notes": u.body }));
+            let info = json!({ "version": u.version, "notes": u.body });
+            *lock(&app.state::<AppState>().update) = Some(info.clone());
+            let _ = app.emit("update://available", info);
         }
         Ok(None) => {}
         Err(e) => eprintln!("updater: {e}"),
@@ -301,6 +305,7 @@ fn snapshot(st: State<'_, AppState>) -> Value {
         "log_path": lock(&st.log_path).as_ref().map(|p| p.display().to_string()),
         "states": *lock(&st.states),
         "shortcut_error": lock(&st.shortcut_error).clone(),
+        "update": lock(&st.update).clone(),
         "data": st.data.versions.iter().map(|(n, v, o)| json!({ "name": n, "game_version": v, "local": o })).collect::<Vec<_>>(),
     })
 }
@@ -436,6 +441,7 @@ fn main() {
                 data_gate: Mutex::new(RateGate::new()),
                 leagues: Mutex::default(),
                 shortcut_error: Mutex::new(register_shortcut(app.handle(), &shortcut).err()),
+                update: Mutex::default(),
             });
             start_log(app.handle());
             tauri::async_runtime::spawn(check_app_update(app.handle().clone()));

@@ -14,6 +14,7 @@ type Snapshot = {
   settings: Settings;
   log_path: string | null;
   shortcut_error: string | null;
+  update: Update | null;
   states: { campaign?: CampaignState; endgame?: EndgameState; bosses?: BossState };
   data: { name: string; game_version: string; local: boolean }[];
 };
@@ -166,6 +167,37 @@ $("bug").addEventListener("click", async () => {
   }
 });
 
+// ---------- atualização ----------
+type Update = { version: string; notes: string | null };
+function showUpdate(u: Update) {
+  $("atualizacao-texto").textContent = `Versão ${u.version} disponível —`;
+  if (u.notes) $("atualizacao").title = u.notes;
+  $("atualizacao").hidden = false;
+}
+listen<Update>("update://available", (e) => showUpdate(e.payload));
+$("atualizar").addEventListener("click", async () => {
+  const btn = $<HTMLButtonElement>("atualizar");
+  btn.disabled = true;
+  $("atualizacao-texto").textContent = "Baixando…";
+  try {
+    await invoke("install_update"); // o app reinicia sozinho
+  } catch (e) {
+    $("atualizacao-texto").textContent = String(e);
+    btn.disabled = false;
+  }
+});
+const dadosAtualizados = (files: string[]) =>
+  ($("dados-msg").textContent = files.length ? `Dados atualizados (${files.join(", ")}) — reabra o app.` : "Os dados já estão em dia.");
+listen<string[]>("data://updated", (e) => dadosAtualizados(e.payload));
+$("buscar-dados").addEventListener("click", async () => {
+  $("dados-msg").textContent = "Buscando…";
+  try {
+    dadosAtualizados(await invoke<string[]>("update_data"));
+  } catch (e) {
+    $("dados-msg").textContent = String(e);
+  }
+});
+
 // ---------- início ----------
 listen<CampaignState>("campaign://state", (e) => renderCampaign(e.payload));
 listen<EndgameState>("endgame://state", (e) => renderEndgame(e.payload));
@@ -178,6 +210,7 @@ invoke<Snapshot>("snapshot").then((s) => {
   document.title = `Exile Hub 2 ${s.app_version}`;
   fillSettings(s.settings);
   renderLog(s.log_path);
+  if (s.update) showUpdate(s.update);
   if (s.shortcut_error) $("config-msg").textContent = `${s.shortcut_error}. Troque o atalho e salve.`;
   if (s.states.campaign) renderCampaign(s.states.campaign);
   if (s.states.endgame) renderEndgame(s.states.endgame);

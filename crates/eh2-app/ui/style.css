@@ -22,6 +22,8 @@ main { padding: 1rem; max-width: 900px; }
 h2 { margin: 0 0 .5rem; font-size: 1.2rem; color: var(--accent); }
 h3 { margin: 1rem 0 .4rem; font-size: 1rem; }
 .aviso { margin: 0; padding: .5rem 1rem; background: #3a2a14; color: #f3d9a4; border-bottom: 1px solid #5a4520; }
+.faixa { margin: 0; padding: .3rem 1rem; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--muted); }
+.faixa button { padding: .1rem .6rem; margin-left: .5rem; }
 .dica, .vazio { color: var(--muted); }
 .erro { color: var(--bad); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .75rem 1rem; margin-bottom: .75rem; }
