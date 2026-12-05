@@ -17,7 +17,7 @@ struct Fake {
 
 impl Transport for Fake {
     fn request(&mut self, url: &str, user_agent: &str, json_body: Option<&str>) -> Result<Response, PriceError> {
-        assert_eq!(user_agent, "exile-hub-2-test/0.1 (contact: test@example.invalid)");
+        assert!(user_agent.starts_with("exile-hub-2-test/0.1 (contact: "), "{user_agent}");
         self.log.borrow_mut().push((url.to_owned(), json_body.map(str::to_owned)));
         self.responses.pop_front().ok_or_else(|| PriceError::Network("no canned response".into()))
     }
@@ -224,4 +224,20 @@ fn bare_429_blocks_the_gate() {
     assert_eq!(wait, Duration::from_secs(10));
     assert!(matches!(c.price(LEAGUE, &item), Err(PriceError::RateLimited { .. })));
     assert_eq!(log.borrow().len(), 1);
+}
+
+#[test]
+fn new_user_agent_keeps_gates_and_cache() {
+    let mut responses = happy_responses();
+    responses.push(Response { status: 429, headers: Vec::new(), body: String::new() });
+    let (mut c, log) = client(responses);
+    let item = parse_item_text(RING).unwrap();
+    let cached = c.price(LEAGUE, &item).unwrap();
+    let other = parse_item_text("Item Class: Rings\nRarity: Rare\nX\nIron Ring\n--------\n+70 to maximum Life").unwrap();
+    assert!(matches!(c.price(LEAGUE, &other), Err(PriceError::RateLimited { .. })));
+
+    c.set_user_agent("exile-hub-2-test/0.1 (contact: other@example.invalid)");
+    assert!(matches!(c.price(LEAGUE, &other), Err(PriceError::RateLimited { .. })));
+    assert_eq!(c.price(LEAGUE, &item).unwrap(), cached);
+    assert_eq!(log.borrow().len(), 4, "3 for the first price, 1 for the 429, none after");
 }

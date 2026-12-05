@@ -252,7 +252,9 @@ pub struct UreqTransport(ureq::Agent);
 
 impl Default for UreqTransport {
     fn default() -> Self {
-        Self(ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).build())
+        // redirects(0): a 3xx comes back as a plain `Response` (with `Location`) and the caller decides; ureq 2 only
+        // turns statuses >= 400 into `Error::Status`. Not tested: it needs a real server.
+        Self(ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).redirects(0).build())
     }
 }
 
@@ -320,6 +322,11 @@ impl<T: Transport> TradeClient<T> {
             cache: HashMap::new(),
             searches: HashMap::new(),
         }
+    }
+
+    /// New contact in Settings: keeps both gates and the cache, so a pending wait still holds.
+    pub fn set_user_agent(&mut self, user_agent: impl Into<String>) {
+        self.user_agent = user_agent.into();
     }
 
     /// The app downloads `/api/trade2/data/stats` and hands it over; without it searches carry no mod filters.
