@@ -48,6 +48,42 @@ pub fn download_user_agent() -> String {
     user_agent("")
 }
 
+/// (esquema, host com porta, caminho) de uma URL absoluta; `None` se não for http/https.
+fn split_url(url: &str) -> Option<(&str, &str, &str)> {
+    let (scheme, rest) = url.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return None;
+    }
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let host = &rest[..end];
+    (!host.is_empty()).then_some((scheme, host, &rest[end..]))
+}
+
+/// Destino de um redirecionamento, só se ficar no mesmo esquema e no mesmo host (subdomínio conta como outro host).
+/// Resolve `Location` relativo (`/x`, `x`, `//host/x`).
+pub fn same_host_redirect(from: &str, location: &str) -> Result<String, String> {
+    let refuse = || format!("O link redirecionou para outro site ({location}); o app não baixa de lá.");
+    let (scheme, host, path) = split_url(from).ok_or_else(refuse)?;
+    let location = location.trim();
+    let target = if location.is_empty() {
+        return Err("Redirecionamento sem destino.".into());
+    } else if location.starts_with("//") {
+        format!("{scheme}:{location}")
+    } else if location.contains("://") {
+        location.to_owned()
+    } else if location.starts_with('/') {
+        format!("{scheme}://{host}{location}")
+    } else {
+        let path = path.split(['?', '#']).next().unwrap_or("");
+        let dir = path.rfind('/').map_or("/", |i| &path[..=i]);
+        format!("{scheme}://{host}{dir}{location}")
+    };
+    match split_url(&target) {
+        Some((s, h, _)) if s.eq_ignore_ascii_case(scheme) && h.eq_ignore_ascii_case(host) => Ok(target),
+        _ => Err(refuse()),
+    }
+}
+
 /// Um arquivo de dados: o texto embutido no binário e de onde veio.
 pub struct Loaded<T> {
     pub value: T,
@@ -149,6 +185,23 @@ mod tests {
     fn build_links_never_carry_contact() {
         assert_eq!(download_user_agent(), format!("ExileHub2/{APP_VERSION}"));
         assert!(!download_user_agent().contains("contato"));
+    }
+
+    #[test]
+    fn redirect_only_to_same_host() {
+        let from = "https://pobb.in/pob/abc";
+        assert_eq!(same_host_redirect(from, "https://pobb.in/pob/abc/raw").unwrap(), "https://pobb.in/pob/abc/raw");
+        assert_eq!(same_host_redirect(from, "https://POBB.in/x").unwrap(), "https://POBB.in/x");
+        assert_eq!(same_host_redirect(from, "/raw/abc").unwrap(), "https://pobb.in/raw/abc");
+        assert_eq!(same_host_redirect(from, "raw").unwrap(), "https://pobb.in/pob/raw");
+        assert_eq!(same_host_redirect(from, "//pobb.in/y").unwrap(), "https://pobb.in/y");
+        assert!(same_host_redirect(from, "https://evil.example/abc").is_err());
+        assert!(same_host_redirect(from, "//evil.example/abc").is_err());
+        assert!(same_host_redirect(from, "http://pobb.in/pob/abc").is_err(), "http vs https é outra origem");
+        assert!(same_host_redirect(from, "https://cdn.pobb.in/abc").is_err(), "subdomínio é outro host");
+        assert!(same_host_redirect(from, "https://pobb.in.evil.example/").is_err());
+        assert!(same_host_redirect(from, "ftp://pobb.in/abc").is_err());
+        assert!(same_host_redirect(from, "").is_err());
     }
 
     #[test]

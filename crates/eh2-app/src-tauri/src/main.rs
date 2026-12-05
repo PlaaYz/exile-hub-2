@@ -17,7 +17,7 @@ use std::{
 use eh2_bosses::BossTracker;
 use eh2_campaign::CampaignTracker;
 use eh2_core::{DEFAULT_TICK, EventBus, GameEvent, LogRecord, LogTailer, Module, RateGate, parse_item_text, paths};
-use eh2_price_check::{PriceError, StatIndex, TradeClient, Transport, UreqTransport};
+use eh2_price_check::{StatIndex, TradeClient, Transport, UreqTransport};
 use logic::{GameData, RECENT_EVENTS, Settings, user_agent};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -27,14 +27,13 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 const SITE: &str = "https://www.pathofexile.com";
 /// Bloqueio depois de um 429 sem cabeçalhos de limite (mesmo valor do eh2-price-check).
 const BLIND_429_WAIT: u64 = 10;
+const MAX_REDIRECTS: usize = 3;
 const STATS_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
 struct Trade {
     user_agent: String,
     client: TradeClient<UreqTransport>,
     stats_at: Option<SystemTime>,
-    /// Fim do último `RateLimited`: até lá o cliente (e os gates dele) não é trocado.
-    blocked_until: Option<Instant>,
 }
 
 struct AppState {
@@ -118,31 +117,47 @@ fn start_log(app: &AppHandle) {
 
 // ---------- rede (ligas, stats, links de build) ----------
 
-fn http_get(url: &str, ua: &str, gate: Option<&Mutex<RateGate>>) -> Result<String, String> {
-    let mut gate = gate.map(lock);
-    if let Some(g) = gate.as_mut() {
-        let wait = g.wait(Instant::now());
-        if !wait.is_zero() {
-            return Err(format!("Limite da API da GGG: espere {} s.", wait.as_secs().max(1)));
+/// Download fora da GGG (link de build): segue até 3 redirecionamentos, só para o mesmo host.
+fn download(url: &str) -> Result<String, String> {
+    let ua = logic::download_user_agent();
+    let mut url = url.to_owned();
+    for _ in 0..=MAX_REDIRECTS {
+        let resp = UreqTransport::default().request(&url, &ua, None).map_err(|e| e.to_string())?;
+        if !(300..=399).contains(&resp.status) {
+            return ok_body(&url, resp.status, resp.body);
         }
-        g.record_request(Instant::now());
+        let location = resp.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("Location")).map(|(_, v)| v.as_str()).unwrap_or_default();
+        url = logic::same_host_redirect(&url, location)?;
     }
-    let resp = UreqTransport::default().request(url, ua, None).map_err(|e| e.to_string())?;
-    if let Some(g) = gate.as_mut() {
-        let now = Instant::now();
-        g.update(|n| resp.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(n)).map(|(_, v)| v.clone()), now);
-        if resp.status == 429 {
-            // 429 sem cabeçalhos de limite: bloqueia o gate nós mesmos, como o `send` do eh2-price-check
-            if g.wait(now).is_zero() {
-                g.update(|n| (n == "Retry-After").then(|| BLIND_429_WAIT.to_string()), now);
-            }
-            return Err(format!("Limite da API da GGG: espere {} s.", g.wait(now).as_secs().max(1)));
-        }
-    }
-    match resp.status {
-        200..=299 => Ok(resp.body),
+    Err(format!("Redirecionamentos demais (mais de {MAX_REDIRECTS}) ao baixar a build."))
+}
+
+fn ok_body(url: &str, status: u16, body: String) -> Result<String, String> {
+    match status {
+        200..=299 => Ok(body),
         s => Err(format!("{url} respondeu HTTP {s}.")),
     }
+}
+
+/// API da GGG: passa pelo gate e não segue redirecionamento nenhum (um 3xx vira erro).
+fn ggg_get(url: &str, ua: &str, gate: &Mutex<RateGate>) -> Result<String, String> {
+    let mut g = lock(gate);
+    let wait = g.wait(Instant::now());
+    if !wait.is_zero() {
+        return Err(format!("Limite da API da GGG: espere {} s.", wait.as_secs().max(1)));
+    }
+    g.record_request(Instant::now());
+    let resp = UreqTransport::default().request(url, ua, None).map_err(|e| e.to_string())?;
+    let now = Instant::now();
+    g.update(|n| resp.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(n)).map(|(_, v)| v.clone()), now);
+    if resp.status == 429 {
+        // 429 sem cabeçalhos de limite: bloqueia o gate nós mesmos, como o `send` do eh2-price-check
+        if g.wait(now).is_zero() {
+            g.update(|n| (n == "Retry-After").then(|| BLIND_429_WAIT.to_string()), now);
+        }
+        return Err(format!("Limite da API da GGG: espere {} s.", g.wait(now).as_secs().max(1)));
+    }
+    ok_body(url, resp.status, resp.body)
 }
 
 fn need_contact(s: &Settings) -> Result<String, String> {
@@ -160,7 +175,7 @@ fn load_stats(st: &AppState, ua: &str) -> Result<StatIndex, String> {
     if fresh && let Some(idx) = cached() {
         return Ok(idx);
     }
-    match http_get(&format!("{SITE}/api/trade2/data/stats"), ua, Some(&st.data_gate)) {
+    match ggg_get(&format!("{SITE}/api/trade2/data/stats"), ua, &st.data_gate) {
         Ok(text) => {
             let idx = StatIndex::from_json(&text).map_err(|e| e.to_string())?;
             let _ = std::fs::write(&file, text);
@@ -183,25 +198,17 @@ fn price_check(app: &AppHandle) -> Result<Value, String> {
         return Err("Escolha a liga nas Configurações.".into());
     }
     let mut trade = lock(&st.trade);
-    // shortcut: o eh2-price-check não tem `set_user_agent`; trocar o contato recria o cliente (gates e cache novos),
-    // então só deixamos trocar depois que o último bloqueio passou. Com `set_user_agent`, manter o cliente.
-    if let Some(wait) = trade.as_ref().filter(|t| t.user_agent != ua).and_then(|t| t.blocked_until).and_then(|u| u.checked_duration_since(Instant::now())) {
-        return Err(PriceError::RateLimited { wait }.to_string());
+    let t = trade.get_or_insert_with(|| Trade { user_agent: ua.clone(), client: TradeClient::new(UreqTransport::default(), ua.clone()), stats_at: None });
+    // contato novo: mesmo cliente, gates e cache mantidos
+    if t.user_agent != ua {
+        t.client.set_user_agent(ua.clone());
+        t.user_agent = ua.clone();
     }
-    let t = match trade.take() {
-        Some(t) if t.user_agent == ua => trade.insert(t),
-        _ => trade.insert(Trade { user_agent: ua.clone(), client: TradeClient::new(UreqTransport::default(), ua.clone()), stats_at: None, blocked_until: None }),
-    };
     if t.stats_at.and_then(|at| at.elapsed().ok()).is_none_or(|age| age >= STATS_MAX_AGE) {
         t.client.set_stats(load_stats(&st, &ua)?);
         t.stats_at = Some(SystemTime::now());
     }
-    let result = t.client.price(&s.league, &item).map_err(|e| {
-        if let PriceError::RateLimited { wait } = e {
-            t.blocked_until = Some(Instant::now() + wait);
-        }
-        e.to_string()
-    })?;
+    let result = t.client.price(&s.league, &item).map_err(|e| e.to_string())?;
     Ok(json!({ "item": label, "result": result }))
 }
 
@@ -271,7 +278,7 @@ async fn leagues(app: AppHandle) -> Result<Vec<String>, String> {
             return Ok(l);
         }
         let ua = need_contact(&lock(&st.settings))?;
-        let text = http_get(&format!("{SITE}/api/trade2/data/leagues"), &ua, Some(&st.data_gate))?;
+        let text = ggg_get(&format!("{SITE}/api/trade2/data/leagues"), &ua, &st.data_gate)?;
         // UNVERIFIED: formato {"result":[{"id","realm","text"}]} visto no Exiled-Exchange-2; conferir na aba de rede do site.
         let v: Value = serde_json::from_str(&text).map_err(|e| format!("Resposta inesperada das ligas: {e}"))?;
         let list: Vec<String> = v["result"]
@@ -294,7 +301,7 @@ async fn import_build(text: String) -> Result<eh2_builds::Build, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let text = text.trim();
         let code = match eh2_builds::raw_code_url(text) {
-            Some(url) => http_get(&url, &logic::download_user_agent(), None)?,
+            Some(url) => download(&url)?,
             None if text.starts_with("http") => return Err("Link de um site que o app não conhece. Cole o código do PoB.".into()),
             None => text.to_owned(),
         };
