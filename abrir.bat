@@ -14,7 +14,11 @@ call npm run build || goto erro
 
 rem custom-protocol embute a interface compilada no executável (sem servidor de desenvolvimento).
 echo Compilando e abrindo o Exile Hub 2...
-cargo run -q -p eh2-app --features tauri/custom-protocol || goto erro
+rem stderr e codigo de saida vao para abrir.log, para dar para ver o que houve sem a janela.
+cargo run -q -p eh2-app --features tauri/custom-protocol 2> "%~dp0abrir.log"
+set saida=%errorlevel%
+echo [%date% %time%] saida %saida%>> "%~dp0abrir.log"
+if not "%saida%"=="0" (type "%~dp0abrir.log" & goto erro)
 exit /b
 
 :erro

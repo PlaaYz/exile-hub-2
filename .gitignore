@@ -1,3 +1,4 @@
 target/
 release/
 *.key
+abrir.log
