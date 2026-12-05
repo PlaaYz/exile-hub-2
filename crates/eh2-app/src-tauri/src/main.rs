@@ -403,7 +403,13 @@ fn bug_report(app: AppHandle, st: State<'_, AppState>) -> Result<String, String>
     Ok(file.display().to_string())
 }
 
+/// Sem console, erro de abertura e panic vão para `%TEMP%\exile-hub-2-erro.log` (o abrir.bat mostra esse arquivo).
+fn error_log(msg: &str) {
+    let _ = std::fs::write(std::env::temp_dir().join("exile-hub-2-erro.log"), msg);
+}
+
 fn main() {
+    std::panic::set_hook(Box::new(|info| error_log(&format!("Exile Hub 2 travou: {info}"))));
     let result = tauri::Builder::default()
         // primeiro plugin: a segunda abertura só traz a janela que já existe e sai (um atalho, um LogTailer)
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -465,7 +471,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![snapshot, save_settings, check_price, leagues, import_build, install_update, update_data, bug_report])
         .run(tauri::generate_context!());
     if let Err(e) = result {
-        eprintln!("Exile Hub 2 não abriu: {e}");
+        error_log(&format!("Exile Hub 2 não abriu: {e}"));
         std::process::exit(1);
     }
 }

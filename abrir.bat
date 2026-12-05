@@ -21,8 +21,15 @@ echo Compilando o Exile Hub 2...
 cargo build -q -p eh2-app --features tauri/custom-protocol || goto erro
 
 rem o app não tem console: esta janela fecha e fica só a do Exile Hub 2
+set "log=%TEMP%\exile-hub-2-erro.log"
+del "%log%" 2>nul
 start "" "%exe%"
-exit /b
+rem se o app fechar logo, mostra o motivo em vez de sumir
+timeout /t 4 /nobreak >nul
+tasklist /fi "imagename eq eh2-app.exe" | find /i "eh2-app.exe" >nul && exit /b
+echo O Exile Hub 2 fechou logo depois de abrir.
+if exist "%log%" type "%log%"
+goto erro
 
 :erro
 echo.
