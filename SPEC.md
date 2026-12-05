@@ -207,7 +207,8 @@ erros são `enum` próprios do crate (sem `anyhow`); tipos que vão pra UI deriv
   O app baixa e guarda esse JSON; os testes usam uma fixture pequena em `crates/eh2-price-check/tests/fixtures/`.
 - `build_query(&ItemText, &StatIndex) -> SearchQuery` — puro, `Serialize` no formato do `POST /api/trade2/search/poe2/{league}`.
 - HTTP atrás de um trait `Transport` (o crate traz uma implementação com `ureq`; os testes usam um falso).
-- `TradeClient::new(transport, user_agent)` + `set_stats(StatIndex)` — o `User-Agent` vem do app, com nome, versão e contato. O crate não tem contato fixo.
+  O `UreqTransport` não segue redirecionamento: um 3xx volta como `Response`, e quem chamou decide (o app só segue para o mesmo host).
+- `TradeClient::new(transport, user_agent)` + `set_stats(StatIndex)` + `set_user_agent(..)` (troca o contato sem perder gates nem cache) — o `User-Agent` vem do app, com nome, versão e contato. O crate não tem contato fixo.
 - Um `RateGate` pra search e outro pra fetch. Se o gate mandar esperar, devolve `PriceError::RateLimited { wait }` na hora:
   nunca dorme, nunca tenta de novo sozinho, nunca faz polling.
 - Resultado em cache por (liga, query) com validade; `fetch` em blocos de no máximo 10 ids.
