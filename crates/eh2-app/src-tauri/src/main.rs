@@ -1,4 +1,5 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// sem console também no debug: o abrir.bat abre só a janela
+#![windows_subsystem = "windows"]
 //! Liga os crates na janela: log -> trackers -> eventos Tauri, price check pelo atalho, builds,
 //! configurações e relatório de bug. Nenhuma regra de jogo aqui; o app nunca simula tecla nem clique.
 mod logic;
@@ -443,6 +444,10 @@ fn main() {
                 shortcut_error: Mutex::new(register_shortcut(app.handle(), &shortcut).err()),
                 update: Mutex::default(),
             });
+            // aberto por outro programa (atalho, abrir.bat) a janela nasce atrás das outras
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.set_focus();
+            }
             start_log(app.handle());
             tauri::async_runtime::spawn(check_app_update(app.handle().clone()));
             let st = app.state::<AppState>();

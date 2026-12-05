@@ -2,6 +2,10 @@
 chcp 65001 >nul
 title Exile Hub 2
 cd /d "%~dp0crates\eh2-app"
+set "exe=%~dp0target\debug\eh2-app.exe"
+
+rem Já aberto: o exe não pode ser recompilado enquanto roda; abrir de novo só traz a janela para frente.
+tasklist /fi "imagename eq eh2-app.exe" | find /i "eh2-app.exe" >nul && (start "" "%exe%" & exit /b)
 
 rem Instala as dependências da interface na primeira vez.
 if not exist "node_modules" (
@@ -13,12 +17,11 @@ echo Compilando a interface...
 call npm run build || goto erro
 
 rem custom-protocol embute a interface compilada no executável (sem servidor de desenvolvimento).
-echo Compilando e abrindo o Exile Hub 2...
-rem stderr e codigo de saida vao para abrir.log, para dar para ver o que houve sem a janela.
-cargo run -q -p eh2-app --features tauri/custom-protocol 2> "%~dp0abrir.log"
-set saida=%errorlevel%
-echo [%date% %time%] saida %saida%>> "%~dp0abrir.log"
-if not "%saida%"=="0" (type "%~dp0abrir.log" & goto erro)
+echo Compilando o Exile Hub 2...
+cargo build -q -p eh2-app --features tauri/custom-protocol || goto erro
+
+rem o app não tem console: esta janela fecha e fica só a do Exile Hub 2
+start "" "%exe%"
 exit /b
 
 :erro
