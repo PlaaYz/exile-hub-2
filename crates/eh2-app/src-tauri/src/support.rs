@@ -159,22 +159,26 @@ pub(crate) fn restore_backup(app: AppHandle, st: State<'_, AppState>, name: Stri
     }
     let text = std::fs::read_to_string(in_backups(&st, &name)?).map_err(|e| format!("Não deu para ler: {e}"))?;
     let new: Backup = serde_json::from_str(&text).map_err(|_| "Esse arquivo não é um backup do Exile Hub 2.")?;
-    let kept = {
+    let kept = write_new(&st, "antes-de-restaurar", "json", &backup_text(&st)?)?;
+    let swap = || -> Result<(), String> {
         // com `states` preso, a thread do log vê o stop antes de gravar qualquer coisa
         let _states = lock(&st.states);
         lock(&st.log_stop).store(true, Ordering::Relaxed);
-        let kept = write_new(&st, "antes-de-restaurar", "json", &backup_text(&st)?)?;
         store::write_json(&st.dir.join("history.json"), &new.history)?;
         save_builds(&st, &new.builds)?;
         store::write_json(&st.dir.join("settings.json"), &new.settings)?;
         *lock(&st.history) = new.history;
         *lock(&st.builds) = new.builds;
         *lock(&st.settings) = new.settings;
-        kept
+        Ok(())
     };
-    apply_window_settings(&app)?;
+    let done = swap();
+    // o atalho ocupado não desfaz a restauração
+    if let Err(e) = apply_window_settings(&app) {
+        log_error(&e);
+    }
     start_log(&app);
-    Ok(kept)
+    done.map(|()| kept)
 }
 
 #[tauri::command]

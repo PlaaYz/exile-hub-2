@@ -103,7 +103,7 @@
      "level": 10,
      "steps": [
       "Pegar o waypoint",
-      "Matar The Crowbell (+2 pontos de passiva)"
+      "Matar The Crowbell (+2 pontos de passiva de Weapon Set)"
      ],
      "verified": true
     },
@@ -124,7 +124,7 @@
      "level": 12,
      "steps": [
       "Pegar o waypoint",
-      "Achar o alaúde da Una e entregar (+2 pontos de passiva)"
+      "Achar o alaúde da Una e entregar (Book of Specialisation, +2 pontos)"
      ],
      "verified": true
     },
@@ -178,7 +178,7 @@
     },
     {
      "id": "lute",
-     "text": "2 pontos de passiva — alaúde da Una (Ogham Farmlands)"
+     "text": "2 pontos (Book of Specialisation) — alaúde da Una (Ogham Farmlands)"
     }
    ]
   },
@@ -280,7 +280,7 @@
      "level": 21,
      "steps": [
       "Pegar a Kabala Clan Relic das cobras",
-      "Matar Kabala, Constrictor Queen (+2 pontos de passiva)"
+      "Matar Kabala, Constrictor Queen (+2 pontos de passiva de Weapon Set)"
      ],
      "verified": true
     },
@@ -309,7 +309,7 @@
      "steps": [
       "Pegar o waypoint",
       "Achar os 3 Ancient Seals",
-      "Pegar o medalhão no Relic Altar (+1 slot de charm)"
+      "Pegar o medalhão no Relic Altar (escolha: cargas de charm ou recuperação de mana dos flasks)"
      ],
      "verified": true
     },
@@ -327,7 +327,7 @@
      "name": "Deshar",
      "level": 28,
      "steps": [
-      "Pegar a carta do Fallen Dekhara (+2 pontos de passiva) e entregar ao Shambrin (recompensa não confirmada na 1.0)"
+      "Pegar a carta do Fallen Dekhara (+2 pontos de passiva de Weapon Set) e entregar ao Shambrin"
      ],
      "verified": true
     },
@@ -371,7 +371,7 @@
     },
     {
      "id": "tradition",
-     "text": "2 pontos de passiva — Tradition's Toll (Deshar)"
+     "text": "2 pontos (Book of Specialisation) — Tradition's Toll (Deshar)"
     },
     {
      "id": "sisters",
@@ -399,7 +399,7 @@
      "level": 34,
      "steps": [
       "Pegar o waypoint",
-      "Matar Mighty Silverfist (+2 pontos de passiva)",
+      "Matar Mighty Silverfist (+2 pontos de passiva de Weapon Set)",
       "Depois: pôr a Large Soul Core no Stone Altar para abrir a Matlan Waterways"
      ],
      "verified": true
@@ -542,7 +542,7 @@
      "name": "Aggorat",
      "level": 44,
      "steps": [
-      "Pôr o Sacrificial Heart no altar (+2 pontos de passiva)"
+      "Pôr o Sacrificial Heart no altar (+2 pontos de passiva de Weapon Set)"
      ],
      "verified": true
     },
@@ -600,7 +600,7 @@
      "steps": [
       "Matar Captain Hartlin",
       "Matar Omniphobia, Fear Manifest",
-      "Na cidade, falar com Tujen (+2 pontos de passiva) (recompensa não confirmada na 1.0)"
+      "Na cidade, falar com Tujen (+2 pontos de passiva de Weapon Set)"
      ],
      "verified": true
     },
@@ -650,7 +650,7 @@
      "name": "Trial of the Ancestors",
      "level": 51,
      "steps": [
-      "Falar com Navali e Hinekora (+2 pontos de passiva) (recompensa não confirmada na 1.0)"
+      "Falar com Navali e Hinekora (+2 pontos de passiva de Weapon Set)"
      ],
      "verified": true
     },
@@ -823,7 +823,7 @@
      "name": "The Grand Arena",
      "level": 56,
      "steps": [
-      "Matar Thrax, Cyclops of Trarthus (+2 pontos de Weapon Set)"
+      "Matar Thrax, Cyclops of Trarthus (+2 pontos de Weapon Set) (recompensa não confirmada na 1.0)"
      ],
      "verified": true
     },
@@ -893,7 +893,7 @@
      "name": "Den of Pleasure",
      "level": 59,
      "steps": [
-      "Matar Armando, the Showman (+2 pontos de Weapon Set)"
+      "Matar Armando, the Showman (+2 pontos de Weapon Set) (recompensa não confirmada na 1.0)"
      ],
      "verified": true
     },
@@ -945,7 +945,7 @@
     },
     {
      "id": "veronica",
-     "text": "2 pontos de passiva de Weapon Set — Dear Veronica"
+     "text": "2 pontos (Book of Specialisation) — Dear Veronica"
     }
    ]
   },
@@ -992,7 +992,7 @@
      "name": "Oriana's Dream",
      "level": 63,
      "steps": [
-      "Matar Oriana, the Fractured (+2 pontos de Weapon Set)"
+      "Matar Oriana, the Fractured (+2 pontos de Weapon Set) (recompensa não confirmada na 1.0)"
      ],
      "verified": true
     },

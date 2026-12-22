@@ -75,6 +75,15 @@ function check(text: string, on: boolean, change: (on: boolean) => void): HTMLEl
   box.addEventListener("change", () => change(box.checked));
   return h("label", `linha marca${on ? " feito" : ""}`, box, text);
 }
+/** Bloco recolhível que continua aberto quando a tela é redesenhada. */
+const opened = new Set<string>();
+function fold(key: string, title: string, body: HTMLElement): HTMLElement {
+  const d = document.createElement("details");
+  d.open = opened.has(key);
+  d.addEventListener("toggle", () => (d.open ? opened.add(key) : opened.delete(key)));
+  d.append(h("summary", "", title), body);
+  return d;
+}
 /** Roda um comando e escreve o resultado (ou o erro) em `msg`. */
 async function say(msg: string, run: () => Promise<string>) {
   try {
@@ -129,7 +138,7 @@ function renderCampaign() {
   const zone = s.zone;
   const gap = s.level_gap === null ? "" : ` (${s.level_gap >= 0 ? "+" : ""}${s.level_gap} em relação à área)`;
   const where = { zone: "", town: "Você está na cidade. Última zona: ", hideout: "Você está no hideout. Última zona: ", elsewhere: "Fora da campanha. Última zona: " }[s.location];
-  const hide = (title: string, body: HTMLElement) => (settings.no_spoiler ? h("details", "", h("summary", "", `Mostrar ${title}`), body) : body);
+  const hide = (title: string, body: HTMLElement) => (settings.no_spoiler ? fold(`${title}|${zone.area_id || zone.name}`, `Mostrar ${title}`, body) : body);
   const act = s.acts.find((a) => a.act === s.act);
   const bar = document.createElement("progress");
   bar.max = act?.total ?? 1;
@@ -255,7 +264,7 @@ function renderBuild() {
       const copy = button("Copiar", () => invoke("copy_text", { text: i.text }).then(() => (copy.textContent = "Copiado"), (e) => (copy.textContent = String(e))));
       return h("div", "card", h("strong", "", i.slot), " ", copy,
         i.head ? h("p", "", `${i.head.name ? `${i.head.name} — ` : ""}${i.head.base} (${rarity(i.head.rarity)})`) : null,
-        h("details", "", h("summary", "", "Texto completo"), h("pre", "", i.text)));
+        fold(`item|${id}|${i.slot}`, "Texto completo", h("pre", "", i.text)));
     }),
     b.notes.trim() ? h("div", "card", h("h3", "", "Notas"), h("pre", "", b.notes)) : null,
   );
@@ -536,7 +545,9 @@ if (isMini) {
 
 // ---------- início ----------
 function renderProfile(next: ProfileView) {
+  const starred = view.profile.build !== next.profile.build;
   view = next;
+  if (starred && !isMini) listBuilds();
   renderCharacters();
   renderCampaign();
   renderEndgame();

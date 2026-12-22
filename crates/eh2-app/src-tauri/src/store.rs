@@ -125,13 +125,16 @@ impl Store {
         serde_json::json!({ "profile": self.profile(), "characters": names, "waystones": self.waystones, "unknown_areas": self.unknown_areas })
     }
 
-    pub fn add_unknown_area(&mut self, id: String, name: String) {
-        if !self.unknown_areas.iter().any(|a| a.id == id) {
-            if self.unknown_areas.len() == UNKNOWN_AREAS_MAX {
-                self.unknown_areas.remove(0);
-            }
-            self.unknown_areas.push(UnknownArea { id, name });
+    /// `true` se a área ainda não estava na lista.
+    pub fn add_unknown_area(&mut self, id: String, name: String) -> bool {
+        if self.unknown_areas.iter().any(|a| a.id == id) {
+            return false;
         }
+        if self.unknown_areas.len() == UNKNOWN_AREAS_MAX {
+            self.unknown_areas.remove(0);
+        }
+        self.unknown_areas.push(UnknownArea { id, name });
+        true
     }
 
     pub fn add_waystone(&mut self, text: &str) {

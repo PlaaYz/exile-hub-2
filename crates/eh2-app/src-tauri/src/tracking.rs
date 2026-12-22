@@ -55,7 +55,7 @@ pub(crate) fn start_log(app: &AppHandle) {
                         }
                         continue;
                     };
-                    note_area(&st, &rec.event, &mut pending_area);
+                    note_area(&app, &st, &rec.event, &mut pending_area);
                     if !matches!(rec.event, GameEvent::Whisper { .. }) {
                         let mut seen = lock(&st.seen);
                         seen.0 += 1;
@@ -112,7 +112,7 @@ fn note_unknown(list: &mut Vec<(String, u32)>, body: &str) {
 }
 
 /// Área fora dos três arquivos de dados: id e nome de cena são o que falta para completá-los.
-fn note_area(st: &AppState, event: &GameEvent, pending: &mut Option<String>) {
+fn note_area(app: &AppHandle, st: &AppState, event: &GameEvent, pending: &mut Option<String>) {
     match event {
         GameEvent::AreaGenerated { area_id, area_kind, .. } => {
             let town = matches!(area_kind, AreaKind::Town | AreaKind::Hideout);
@@ -120,7 +120,10 @@ fn note_area(st: &AppState, event: &GameEvent, pending: &mut Option<String>) {
         }
         GameEvent::AreaEntered { name } => {
             if let Some(id) = pending.take() {
-                lock(&st.history).add_unknown_area(id, name.clone());
+                let added = lock(&st.history).add_unknown_area(id, name.clone());
+                if added {
+                    emit_profile(app);
+                }
             }
         }
         _ => {}
