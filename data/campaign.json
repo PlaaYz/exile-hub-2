@@ -80,20 +80,20 @@
      "verified": true
     },
     {
-     "area_id": "G1_8",
-     "name": "Mausoleum of the Praetor",
-     "level": 9,
-     "steps": [
-      "Pegar a parte da chave do Draven"
-     ],
-     "verified": true
-    },
-    {
      "area_id": "G1_9",
      "name": "Tomb of the Consort",
      "level": 8,
      "steps": [
       "Pegar a parte da chave da Asinia"
+     ],
+     "verified": true
+    },
+    {
+     "area_id": "G1_8",
+     "name": "Mausoleum of the Praetor",
+     "level": 9,
+     "steps": [
+      "Pegar a parte da chave do Draven"
      ],
      "verified": true
     },
@@ -222,6 +222,15 @@
      "verified": true
     },
     {
+     "area_id": "G2_13",
+     "name": "Trial of the Sekhemas",
+     "level": 22,
+     "steps": [
+      "Com a Barya certa, completar o trial (1ª ascendência)"
+     ],
+     "verified": true
+    },
+    {
      "area_id": "G2_5_1",
      "name": "Mastodon Badlands",
      "level": 21,
@@ -261,15 +270,6 @@
      "verified": true
     },
     {
-     "area_id": "G2_4_3",
-     "name": "Buried Shrines",
-     "level": 23,
-     "steps": [
-      "Opcional: Choose Offering (anel de resistência)"
-     ],
-     "verified": true
-    },
-    {
      "area_id": "G2_6",
      "name": "Valley of the Titans",
      "level": 24,
@@ -286,6 +286,15 @@
      "level": 27,
      "steps": [
       "Matar Zalmarath, the Colossus (Flame Ruby)"
+     ],
+     "verified": true
+    },
+    {
+     "area_id": "G2_4_3",
+     "name": "Buried Shrines",
+     "level": 23,
+     "steps": [
+      "Opcional: Choose Offering (anel de resistência)"
      ],
      "verified": true
     },
@@ -312,15 +321,6 @@
      "steps": [
       "Usar o santuário das Sisters of Garukhan (+10% de resistência a raio)",
       "Matar Tor Gul"
-     ],
-     "verified": true
-    },
-    {
-     "area_id": "G2_13",
-     "name": "Trial of the Sekhemas",
-     "level": 22,
-     "steps": [
-      "Com a Barya certa, completar o trial (1ª ascendência)"
      ],
      "verified": true
     },
@@ -514,51 +514,31 @@
    "name": "Ato 4",
    "zones": [
     {
-     "area_id": "G4_3_1",
-     "name": "Whakapanu Island",
-     "level": 49,
+     "area_id": "G4_2_1",
+     "name": "Kedge Bay",
+     "level": 46,
      "steps": [
+      "Pegar o waypoint",
       "Pegar o pedaço do Torn Map"
      ],
      "verified": true
     },
     {
-     "area_id": "G4_3_2",
-     "name": "Singing Caverns",
-     "level": 50,
+     "area_id": "G4_2_2",
+     "name": "Journey's End",
+     "level": 47,
      "steps": [
-      "Pegar o waypoint",
-      "Matar Diamora, Song of Death"
+      "Matar Captain Hartlin",
+      "Matar Omniphobia, Fear Manifest",
+      "Na cidade, falar com Tujen (+2 pontos de passiva)"
      ],
      "verified": true
     },
     {
-     "area_id": "G4_7",
-     "name": "Shrike Island",
-     "level": 51,
-     "steps": [
-      "Pegar o pedaço do Torn Map",
-      "Matar Scourge of the Skies"
-     ],
-     "verified": true
-    },
-    {
-     "area_id": "G4_5_1",
-     "name": "Abandoned Prison",
-     "level": 50,
-     "steps": [
-      "Pegar o waypoint",
-      "Pegar a Chapel Key e matar Forael"
-     ],
-     "verified": true
-    },
-    {
-     "area_id": "G4_5_2",
-     "name": "Solitary Confinement",
-     "level": 51,
-     "steps": [
-      "Matar The Prisoner"
-     ],
+     "area_id": "G4_8a",
+     "name": "Arastas",
+     "level": 52,
+     "steps": [],
      "verified": true
     },
     {
@@ -612,39 +592,50 @@
      "verified": true
     },
     {
-     "area_id": "G4_2_1",
-     "name": "Kedge Bay",
-     "level": 46,
+     "area_id": "G4_3_1",
+     "name": "Whakapanu Island",
+     "level": 49,
      "steps": [
-      "Pegar o waypoint",
       "Pegar o pedaço do Torn Map"
      ],
      "verified": true
     },
     {
-     "area_id": "G4_2_2",
-     "name": "Journey's End",
-     "level": 47,
+     "area_id": "G4_3_2",
+     "name": "Singing Caverns",
+     "level": 50,
      "steps": [
-      "Matar Captain Hartlin",
-      "Matar Omniphobia, Fear Manifest",
-      "Na cidade, falar com Tujen (+2 pontos de passiva)"
+      "Pegar o waypoint",
+      "Matar Diamora, Song of Death"
      ],
      "verified": true
     },
     {
-     "area_id": "G4_8a",
-     "name": "Arastas",
-     "level": 52,
-     "steps": [],
+     "area_id": "G4_5_1",
+     "name": "Abandoned Prison",
+     "level": 50,
+     "steps": [
+      "Pegar o waypoint",
+      "Pegar a Chapel Key e matar Forael"
+     ],
      "verified": true
     },
     {
-     "area_id": "G4_13",
-     "name": "Plunder's Point",
-     "level": 53,
+     "area_id": "G4_5_2",
+     "name": "Solitary Confinement",
+     "level": 51,
      "steps": [
-      "Abre depois de entregar os 4 pedaços do Torn Map ao Makoru"
+      "Matar The Prisoner"
+     ],
+     "verified": true
+    },
+    {
+     "area_id": "G4_7",
+     "name": "Shrike Island",
+     "level": 51,
+     "steps": [
+      "Pegar o pedaço do Torn Map",
+      "Matar Scourge of the Skies"
      ],
      "verified": true
     },
@@ -664,6 +655,15 @@
      "level": 52,
      "steps": [
       "Matar Benedictus, First Herald of Utopia"
+     ],
+     "verified": true
+    },
+    {
+     "area_id": "G4_13",
+     "name": "Plunder's Point",
+     "level": 53,
+     "steps": [
+      "Abre depois de entregar os 4 pedaços do Torn Map ao Makoru"
      ],
      "verified": true
     },

@@ -95,14 +95,14 @@ pub fn revision(text: &str) -> u64 {
     serde_json::from_str::<serde_json::Value>(text).ok().and_then(|v| v["revision"].as_u64()).unwrap_or(0)
 }
 
-/// `<dir>/<nome>` vale se carregar sem erro e não for mais velho que o embutido; senão fica o embutido.
+/// `<dir>/<nome>` vale se carregar sem erro e for mais novo que o embutido (mesma revisão: vale o embutido, que veio com o release); senão fica o embutido.
 pub fn load_data<T, E: std::fmt::Display>(
     dir: &Path,
     name: &str,
     embedded: &str,
     parse: fn(&str) -> Result<T, E>,
 ) -> Result<Loaded<T>, String> {
-    let local = std::fs::read_to_string(dir.join(name)).ok().filter(|t| revision(t) >= revision(embedded));
+    let local = std::fs::read_to_string(dir.join(name)).ok().filter(|t| revision(t) > revision(embedded));
     if let Some(v) = local.and_then(|t| parse(&t).ok()) {
         return Ok(Loaded { value: v, overridden: true });
     }
@@ -200,6 +200,7 @@ mod tests {
         std::fs::write(dir.join("campaign.json"), "{ quebrado").unwrap();
         let mut valid: serde_json::Value = serde_json::from_str(BOSSES_JSON).unwrap();
         valid["game_version"] = "teste-local".into();
+        valid["revision"] = (revision(BOSSES_JSON) + 1).into();
         std::fs::write(dir.join("bosses.json"), valid.to_string()).unwrap();
         let d = load_all(&dir);
         std::fs::remove_dir_all(&dir).unwrap();
@@ -271,7 +272,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("eh2-app-old-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut old: serde_json::Value = serde_json::from_str(BOSSES_JSON).unwrap();
-        old.as_object_mut().unwrap().remove("revision");
+        old["revision"] = revision(BOSSES_JSON).into();
         old["game_version"] = "velho".into();
         std::fs::write(dir.join("bosses.json"), old.to_string()).unwrap();
         let d = load_all(&dir);
