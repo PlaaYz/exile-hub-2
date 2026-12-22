@@ -15,6 +15,10 @@
         <button role="tab" id="aba-bosses" data-tab="bosses" aria-controls="bosses">Chefes</button>
         <button role="tab" id="aba-config" data-tab="config" aria-controls="config">Configurações</button>
       </nav>
+      <label class="linha quem">Personagem em jogo
+        <select id="personagem"></select>
+      </label>
+      <button id="compacto" title="Janela pequena com zona, tempo do mapa e mortes">Compacto</button>
       <button id="bug" title="Copia um relatório (versões e últimos eventos do log, sem mensagens privadas) e salva na pasta do app">Relatar bug</button>
     </header>
     <p id="aviso" class="aviso" hidden></p>
@@ -26,16 +30,20 @@
         <textarea id="build-texto" rows="3" spellcheck="false"></textarea>
         <button type="button" id="importar">Importar</button>
         <div id="build-lista"></div>
+        <p id="export-msg" class="dica" aria-live="polite"></p>
+        <div id="build-comparar"></div>
         <div id="build-saida" aria-live="polite"></div>
       </section>
       <section id="endgame" role="tabpanel" aria-labelledby="aba-endgame">
         <div id="endgame-estado"></div>
+        <p id="csv-msg" class="dica" aria-live="polite"></p>
         <h3>Ler waystone</h3>
         <label for="waystone-texto">Copie o waystone no jogo (Ctrl+C) e clique em "Colar e ler"</label>
         <textarea id="waystone-texto" rows="5" spellcheck="false"></textarea>
         <button type="button" id="colar-waystone">Colar e ler</button>
         <button type="button" id="ler-waystone">Ler</button>
         <div id="waystone-saida" aria-live="polite"></div>
+        <div id="waystone-lista"></div>
       </section>
       <section id="bosses" role="tabpanel" aria-labelledby="aba-bosses"></section>
       <section id="config" role="tabpanel" aria-labelledby="aba-config">
@@ -48,19 +56,34 @@
             <input name="character" spellcheck="false" />
           </label>
           <label class="linha"><input type="checkbox" name="on_top" /> Manter a janela sempre no topo</label>
+          <label class="linha"><input type="checkbox" name="no_spoiler" /> Sem spoiler: esconder passos e bônus até eu clicar</label>
+          <label class="linha"><input type="checkbox" name="hotkey" /> Ctrl+Shift+H mostra ou esconde a janela</label>
+          <label class="linha"><input type="checkbox" name="notify" /> Avisar do Windows ao entrar numa zona da campanha</label>
           <button type="submit">Salvar</button>
           <p id="config-msg" aria-live="polite"></p>
         </form>
         <p class="dica">Fechar a janela deixa o app na bandeja, lendo o log. Para sair, clique com o botão direito no ícone e escolha "Sair".</p>
+        <label class="linha">Tamanho do texto
+          <select id="fonte"><option value="13">Pequeno</option><option value="14">Normal</option><option value="16">Grande</option><option value="18">Maior</option></select>
+        </label>
         <h3>Diagnóstico</h3>
         <ul id="diagnostico"></ul>
-        <p class="dica">Joga com o cliente em português e morreu? A linha de morte em português ainda não é reconhecida: copie do Client.txt a linha dessa hora e envie junto do relatório.</p>
+        <div id="diagnostico-extra"></div>
+        <p class="dica">Joga com o cliente em português e morreu? A linha de morte em português ainda não é reconhecida: ela deve aparecer em "Mensagens que o app não reconhece".</p>
+        <h3>Backup</h3>
+        <p class="dica">Histórico, builds, marcações e configurações num arquivo, na pasta "backups" dos dados do app.</p>
+        <button type="button" id="fazer-backup">Fazer backup</button>
+        <button type="button" id="abrir-pasta">Abrir pasta de dados</button>
+        <p><select id="backup-lista"></select> <button type="button" id="restaurar">Restaurar</button> <button type="button" id="importar-builds">Importar builds do arquivo</button></p>
+        <p id="backup-msg" aria-live="polite"></p>
         <h3>Dados</h3>
         <ul id="dados"></ul>
         <button type="button" id="buscar-dados">Buscar dados novos</button>
         <p id="dados-msg" aria-live="polite"></p>
+        <p id="update-erro" class="erro"></p>
       </section>
     </main>
+    <div id="mini" hidden></div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>
