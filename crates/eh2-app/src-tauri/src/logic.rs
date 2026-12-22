@@ -20,11 +20,13 @@ pub struct Settings {
     /// Vai no User-Agent da trade (exigência da GGG). Começa vazio: nenhum contato fixo no código.
     pub contact: String,
     pub shortcut: String,
+    /// Nome do personagem: o log não diz qual é o seu; vazio = conta level up e morte de qualquer um.
+    pub character: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { log_path: String::new(), league: String::new(), contact: String::new(), shortcut: "Ctrl+D".into() }
+        Self { log_path: String::new(), league: String::new(), contact: String::new(), shortcut: "Ctrl+D".into(), character: String::new() }
     }
 }
 
@@ -32,6 +34,15 @@ impl Settings {
     /// Arquivo ausente ou inválido = padrão (o usuário não perde a janela por causa de um JSON quebrado).
     pub fn load(path: &Path) -> Self {
         std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    }
+}
+
+/// Level up ou morte de outro jogador (grupo, gente na área), que não deve mexer nos trackers.
+pub fn is_other_player(event: &GameEvent, me: &str) -> bool {
+    let me = me.trim();
+    match event {
+        GameEvent::LevelUp { character, .. } | GameEvent::Death { character } => !me.is_empty() && !character.eq_ignore_ascii_case(me),
+        _ => false,
     }
 }
 
@@ -172,7 +183,12 @@ pub fn bug_report<'a>(versions: &[(String, String, bool)], records: impl IntoIte
     let skip = events.len().saturating_sub(RECENT_EVENTS);
     out += &format!("\nÚltimos eventos do log ({}):\n", events.len() - skip);
     for r in &events[skip..] {
-        out += &serde_json::to_string(r).unwrap_or_default();
+        // nomes de personagem (seus e de terceiros) não saem no relatório
+        let mut r = (*r).clone();
+        if let GameEvent::LevelUp { character, .. } | GameEvent::Death { character } = &mut r.event {
+            *character = "Exile".into();
+        }
+        out += &serde_json::to_string(&r).unwrap_or_default();
         out.push('\n');
     }
     out
@@ -278,6 +294,17 @@ mod tests {
         let d = load_all(&dir);
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(!d.unwrap().versions[2].2);
+    }
+
+    #[test]
+    fn other_players_are_ignored_only_when_the_character_is_set() {
+        let death = GameEvent::Death { character: "Outro".into() };
+        assert!(is_other_player(&death, "Exile"));
+        assert!(!is_other_player(&death, " outro "));
+        assert!(!is_other_player(&death, ""));
+        assert!(!is_other_player(&GameEvent::AreaEntered { name: "x".into() }, "Exile"));
+        let text = bug_report(&[], &[rec(death)]);
+        assert!(!text.contains("Outro"));
     }
 
     #[test]

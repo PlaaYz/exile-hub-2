@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-type Settings = { log_path: string; league: string; contact: string; shortcut: string };
+type Settings = { log_path: string; league: string; contact: string; shortcut: string; character: string };
 type Zone = { area_id: string; name: string; level: number; steps: string[] };
 type CampaignState = { act: number | null; zone: Zone | null; next_zone: Zone | null; character_level: number | null; area_level: number | null; level_gap: number | null };
 type MapSession = { area_id: string; name: string | null; area_level: number; tier: number | null; duration_secs: number; deaths: number };
@@ -76,14 +76,13 @@ function renderEndgame(s: EndgameState) {
 }
 
 function renderBosses(s: BossState) {
-  const outcome = (b: BossSession) => (b.outcome === "killed" ? "derrotado" : "sem prova no log");
   show($("bosses"),
-    h("h2", "", "Bosses"),
+    h("h2", "", "Chefes"),
     s.current
       ? h("div", "card", h("h3", "", s.current.boss), h("p", "", `Tentativas: ${s.current.attempts}. Mortes: ${s.current.deaths}. Tempo: ${dur(s.current.duration_secs)}.`))
       : h("p", "vazio", "Fora de arena de pinnacle."),
     h("h3", "", "Histórico"),
-    s.history.length ? table(["Chefe", "Nível", "Tentativas", "Mortes", "Tempo", "Resultado"], s.history.slice().reverse().map((b) => [b.boss, b.area_level, b.attempts, b.deaths, dur(b.duration_secs), outcome(b)])) : h("p", "vazio", "Nenhuma luta nesta sessão."),
+    s.history.length ? table(["Chefe", "Nível", "Tentativas", "Mortes", "Tempo"], s.history.slice().reverse().map((b) => [b.boss, b.area_level, b.attempts, b.deaths, dur(b.duration_secs)])) : h("p", "vazio", "Nenhuma luta nesta sessão."),
   );
 }
 
@@ -95,14 +94,19 @@ function renderLog(path: string | null) {
 }
 
 // ---------- price check ----------
+const MOEDAS: Record<string, string> = { exalted: "Exalted Orb", chaos: "Chaos Orb", divine: "Divine Orb", aug: "Orb of Augmentation", transmute: "Orb of Transmutation", regal: "Regal Orb", alch: "Orb of Alchemy", vaal: "Vaal Orb", annul: "Orb of Annulment", mirror: "Mirror of Kalandra" };
 function renderPrice(out: PriceOut) {
   const el = $("preco-saida");
-  if ("error" in out) return show(el, h("p", "erro", out.error));
+  if ("error" in out) {
+    const config = /^(Falta|Escolha a liga)/.test(out.error) ? h("button", "", "Abrir Configurações") : null;
+    config?.addEventListener("click", () => openTab("config"));
+    return show(el, h("p", "erro", out.error), config);
+  }
   const { prices, total, url } = out.result;
   show(el,
     h("h3", "", out.item),
-    h("p", "", `${total} anúncios encontrados.`),
-    prices.length ? table(["Preço", "Moeda"], prices.map((p) => [p.amount, p.currency])) : h("p", "vazio", "Nenhum anúncio com preço."),
+    h("p", "", `${total} anúncios encontrados (${prices.length} com preço).`),
+    prices.length ? table(["Preço", "Moeda"], prices.map((p) => [p.amount, MOEDAS[p.currency] ?? p.currency])) : h("p", "vazio", "Nenhum anúncio com preço."),
     h("p", "dica", "Busca no site: "), h("p", "url", url),
   );
 }
@@ -120,7 +124,7 @@ $("importar").addEventListener("click", async () => {
       h("h3", "", "Gemas"),
       ...b.skill_groups.map((g) => h("div", "card",
         h("strong", "", `${g.label ?? g.slot ?? "Grupo"}${g.enabled ? "" : " (desligado)"}`),
-        h("ul", "", ...g.gems.map((x) => h("li", x.support ? "dica" : "", `${x.name} ${x.level}/${x.quality}${x.enabled ? "" : " (desligada)"}`))))),
+        h("ul", "", ...g.gems.map((x) => h("li", x.support ? "dica" : "", `${x.name} · nível ${x.level}, qualidade ${x.quality}%${x.support ? " (suporte)" : ""}${x.enabled ? "" : " (desligada)"}`))))),
       h("h3", "", "Itens"),
       ...b.items.map((i) => h("div", "card", h("strong", "", i.slot), h("pre", "", i.text))),
       b.notes.trim() ? h("div", "card", h("h3", "", "Notas"), h("pre", "", b.notes)) : null,
@@ -133,7 +137,7 @@ $("importar").addEventListener("click", async () => {
 // ---------- configurações ----------
 const form = $<HTMLFormElement>("form-config");
 const field = (n: keyof Settings) => form.elements.namedItem(n) as HTMLInputElement;
-const keys: (keyof Settings)[] = ["log_path", "league", "contact", "shortcut"];
+const keys: (keyof Settings)[] = ["log_path", "character", "league", "contact", "shortcut"];
 function fillSettings(s: Settings) {
   keys.forEach((k) => (field(k).value = s[k]));
   $("atalho").textContent = s.shortcut;
@@ -161,7 +165,7 @@ $("buscar-ligas").addEventListener("click", async () => {
 $("bug").addEventListener("click", async () => {
   try {
     const file = await invoke<string>("bug_report");
-    alert(`Relatório copiado para o clipboard e salvo em:\n${file}\n\nNão tem whispers nem o Client.txt.`);
+    alert(`Relatório copiado para a área de transferência e salvo em:\n${file}\n\nNão leva mensagens privadas, nomes de personagem nem o Client.txt.`);
   } catch (e) {
     alert(String(e));
   }
@@ -170,7 +174,7 @@ $("bug").addEventListener("click", async () => {
 // ---------- atualização ----------
 type Update = { version: string; notes: string | null };
 function showUpdate(u: Update) {
-  $("atualizacao-texto").textContent = `Versão ${u.version} disponível —`;
+  $("atualizacao-texto").textContent = `Versão ${u.version} disponível.`;
   if (u.notes) $("atualizacao").title = u.notes;
   $("atualizacao").hidden = false;
 }
@@ -211,9 +215,15 @@ invoke<Snapshot>("snapshot").then((s) => {
   fillSettings(s.settings);
   renderLog(s.log_path);
   if (s.update) showUpdate(s.update);
-  if (s.shortcut_error) $("config-msg").textContent = `${s.shortcut_error}. Troque o atalho e salve.`;
+  if (s.shortcut_error) {
+    const msg = `${s.shortcut_error}. Troque o atalho nas Configurações e salve.`;
+    $("config-msg").textContent = msg;
+    // em todas as abas: sem isso o Price check continua mandando apertar um atalho que não funciona
+    $("atalho").textContent = "atalho com erro";
+    $("preco-saida").textContent = msg;
+  }
   if (s.states.campaign) renderCampaign(s.states.campaign);
   if (s.states.endgame) renderEndgame(s.states.endgame);
   if (s.states.bosses) renderBosses(s.states.bosses);
-  show($("dados"), ...s.data.map((d) => h("li", "", `${d.name}: ${d.game_version}${d.local ? " (cópia local)" : ""}`)));
+  show($("dados"), ...s.data.map((d) => h("li", "", `${d.name.replace(".json", "")}: jogo ${d.game_version.replace("poe2_production/tags/", "")}${d.local ? " (cópia local)" : ""}`)));
 });

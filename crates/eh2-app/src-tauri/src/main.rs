@@ -113,6 +113,9 @@ fn start_log(app: &AppHandle) {
                 }
                 recent.push_back((*rec).clone());
             }
+            if logic::is_other_player(&rec.event, &lock(&st.settings).character) {
+                continue;
+            }
             campaign.on_event(&rec);
             endgame.on_event(&rec);
             bosses.on_event(&rec);
@@ -168,7 +171,7 @@ fn ggg_get(url: &str, ua: &str, gate: &Mutex<RateGate>) -> Result<String, String
 
 fn need_contact(s: &Settings) -> Result<String, String> {
     if s.contact.trim().is_empty() {
-        return Err("Preencha o contato nas Configurações: a GGG pede um contato no User-Agent de quem usa a API de trade.".into());
+        return Err("Falta seu contato nas Configurações (e-mail ou conta da GGG). A API de trade exige.".into());
     }
     Ok(user_agent(&s.contact))
 }
@@ -214,7 +217,6 @@ async fn check_app_update(app: AppHandle) {
 /// Escreve num `.tmp` e renomeia: nunca fica arquivo quebrado. Vale na próxima abertura.
 fn update_data_files(app: &AppHandle) -> Result<Vec<String>, String> {
     let st = app.state::<AppState>();
-    let _ = std::fs::write(st.dir.join(DATA_CHECK_FILE), "");
     let dir = st.dir.join("data");
     // versões que a próxima abertura carregaria (inclui o que já foi gravado nesta sessão)
     let current = logic::load_all(&dir)?.versions;
@@ -243,10 +245,12 @@ fn update_data_files(app: &AppHandle) -> Result<Vec<String>, String> {
     if !changed.is_empty() {
         let _ = app.emit("data://updated", &changed);
     }
-    match errors.is_empty() || !changed.is_empty() {
-        true => Ok(changed),
-        false => Err(errors.join(" ")),
+    if !errors.is_empty() && changed.is_empty() {
+        return Err(errors.join(" "));
     }
+    // marca a checagem do dia só quando deu certo: abrir sem internet não trava por 24 h
+    let _ = std::fs::write(st.dir.join(DATA_CHECK_FILE), "");
+    Ok(changed)
 }
 
 // ---------- price check ----------
@@ -255,7 +259,7 @@ fn price_check(app: &AppHandle) -> Result<Value, String> {
     let st = app.state::<AppState>();
     let s = lock(&st.settings).clone();
     let text = app.clipboard().read_text().unwrap_or_default();
-    let item = parse_item_text(&text).ok_or("O clipboard não tem um item do PoE 2. Copie o item no jogo com Ctrl+C e aperte o atalho.")?;
+    let item = parse_item_text(&text).ok_or("A área de transferência não tem um item do PoE 2. Copie o item no jogo com Ctrl+C e aperte o atalho.")?;
     let label = item.name.clone().map_or(item.base.clone(), |n| format!("{n} — {}", item.base));
     let ua = need_contact(&s)?;
     if s.league.trim().is_empty() {
@@ -323,9 +327,12 @@ fn save_settings(app: AppHandle, st: State<'_, AppState>, settings: Settings) ->
     }
     let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
     std::fs::write(st.dir.join("settings.json"), text).map_err(|e| format!("Não deu para salvar as configurações: {e}"))?;
+    let path_changed = settings.log_path != old.log_path;
     *lock(&st.settings) = settings;
-    // sempre: o log pode ter aparecido depois que o app abriu
-    start_log(&app);
+    // reiniciar zera os trackers: só se o log mudou ou ainda não foi achado
+    if path_changed || lock(&st.log_path).is_none() {
+        start_log(&app);
+    }
     Ok(())
 }
 

@@ -1,5 +1,5 @@
 {
- "revision": 1,
+ "revision": 2,
  "game_version": "poe2_production/tags/4.5.0b",
  "pinnacles": [
   {
@@ -104,7 +104,7 @@
    "level": 79
   },
   {
-   "name": "Chefe de Ruins of Kingsmarch (CyclopsSpiderBoss)",
+   "name": "Chefe de Ruins of Kingsmarch",
    "area_id": "MapUberBoss_FallenStar",
    "area_name": "Ruins of Kingsmarch",
    "level": 79,

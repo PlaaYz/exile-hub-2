@@ -336,7 +336,10 @@ impl<T: Transport> TradeClient<T> {
 
     pub fn price(&mut self, league: &str, item: &ItemText) -> Result<PriceResult, PriceError> {
         let query = build_query(item, &self.stats);
-        if query.query.name.is_none() && query.query.base.is_none() && query.query.stats.iter().all(|g| g.filters.is_empty()) {
+        // raro/mágico sem nenhum mod reconhecido: buscar só a base daria o preço do item mais barato, sem aviso
+        let no_mods = query.query.stats.iter().all(|g| g.filters.is_empty());
+        let needs_mods = matches!(item.rarity, Rarity::Rare | Rarity::Magic);
+        if no_mods && (needs_mods || (query.query.name.is_none() && query.query.base.is_none())) {
             return Err(PriceError::NoCriteria);
         }
         let query = serde_json::to_string(&query).map_err(|e| PriceError::Json(e.to_string()))?;
