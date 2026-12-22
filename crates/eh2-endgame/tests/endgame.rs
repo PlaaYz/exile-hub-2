@@ -253,3 +253,26 @@ fn advanced_copy_splits_prefix_and_suffix() {
     let w = eh2_endgame::parse_waystone(&eh2_core::parse_item_text(text).unwrap()).unwrap();
     assert_eq!((w.prefixes.len(), w.suffixes.len(), w.mods.len()), (1, 1, 2));
 }
+
+#[test]
+fn history_grouped_by_map_and_by_day() {
+    let mut t = tracker();
+    let day = |d: u8, time: &str, id: &str, seed: u64| generated(time, 79, id, seed).replacen("/19 ", &format!("/{d:02} "), 1);
+    feed(
+        &mut t,
+        &[
+            day(19, "10:00:00", "MapUnknownThing", 1),
+            day(19, "10:05:00", "G_Endgame_Town", 9),
+            day(20, "10:10:00", "MapUnknownThing", 2),
+            // o nome só aparece na segunda vez
+            scene("10:10:01", "Lugar Novo").replacen("/19 ", "/20 ", 1),
+            day(20, "10:13:00", "G_Endgame_Town", 9),
+            day(20, "10:20:00", "MapWoodland", 3),
+        ],
+    );
+    let s = t.state();
+    assert_eq!(s.by_map.len(), 1);
+    assert_eq!((s.by_map[0].name.as_str(), s.by_map[0].runs), ("Lugar Novo", 2));
+    let days: Vec<(&str, usize)> = s.days.iter().map(|d| (d.date.as_str(), d.maps)).collect();
+    assert_eq!(days, [("2026-05-20", 1), ("2026-05-19", 1)]);
+}

@@ -1,6 +1,7 @@
 //! Exportar, importar, fazer backup, restaurar, arquivar e reprocessar.
 use crate::commands::save_builds;
 use crate::*;
+use eh2_core::LogTailer;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use store::BuildList;
@@ -170,12 +171,8 @@ pub(crate) fn restore_backup(app: AppHandle, st: State<'_, AppState>, name: Stri
         return Err("Os arquivos atuais não puderam ser lidos; nada foi trocado.".into());
     }
     let new: Backup = serde_json::from_value(read_backup_file(&st, &name)?).map_err(|_| "Esse arquivo não é um backup do Exile Hub 2.")?;
-    let kept = backup(app.state())?.replace("backup-", "antes-de-restaurar-");
-    let kept = {
-        // o backup recém-feito vira o "antes-de-restaurar"
-        let from = kept.replace("antes-de-restaurar-", "backup-");
-        std::fs::rename(&from, &kept).map(|()| kept).unwrap_or(from)
-    };
+    let current = backup_text(&lock(&st.history), &lock(&st.builds), &lock(&st.settings))?;
+    let kept = write_new(&st, "antes-de-restaurar", "json", &current)?;
     let done = change_store(&app, |history| {
         let mut builds = lock(&st.builds);
         let mut settings = lock(&st.settings);
@@ -200,10 +197,29 @@ pub(crate) fn archive_character(app: AppHandle, date: String) -> Result<String, 
     change_store(&app, |history| history.archive(&date))
 }
 
+/// Volta a usar uma jornada arquivada, com o nome que ela tinha.
+#[tauri::command]
+pub(crate) fn unarchive_character(app: AppHandle, st: State<'_, AppState>, title: String, date: String) -> Result<String, String> {
+    let name = change_store(&app, |history| {
+        let name = history.unarchive(&title, &date)?;
+        let mut settings = lock(&st.settings);
+        let mut next = settings.clone();
+        next.character = name.clone();
+        store::write_json(&st.dir.join("settings.json"), &next)?;
+        *settings = next;
+        Ok(name)
+    })?;
+    let _ = app.emit("settings://state", lock(&st.settings).clone());
+    Ok(name)
+}
+
 /// Conta de novo a sessão do jogo em andamento, com os dados atuais do app.
 #[tauri::command]
-pub(crate) fn reprocess(app: AppHandle) -> Result<(), String> {
-    change_store(&app, Store::rewind)
+pub(crate) fn reprocess(app: AppHandle, st: State<'_, AppState>) -> Result<(), String> {
+    let path = lock(&st.log_path).clone().ok_or("Nenhum log encontrado.")?;
+    // o que a releitura vai ver primeiro precisa ser o começo da sessão guardada
+    let first = LogTailer::open_session(path).poll_lines().ok().and_then(|l| l.into_iter().next()).unwrap_or_default();
+    change_store(&app, |history| history.rewind(&first))
 }
 
 #[tauri::command]

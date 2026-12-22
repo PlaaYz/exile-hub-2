@@ -163,6 +163,7 @@ fn main() {
             backup::export_build,
             backup::archive_character,
             backup::reprocess,
+            backup::unarchive_character,
             backup::export_diagnostics,
             marks::profile,
             marks::toggle_mark,

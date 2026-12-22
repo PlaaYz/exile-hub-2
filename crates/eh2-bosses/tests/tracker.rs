@@ -151,3 +151,16 @@ fn restart_inside_the_arena_is_not_a_new_attempt() {
     let s = t.state().current.unwrap();
     assert_eq!((s.attempts, s.duration_secs), (1, 0));
 }
+
+#[test]
+fn per_boss_adds_up_fights_and_counts_the_current_one() {
+    let data = Bosses::from_json(DATA).unwrap();
+    let (name, arena_id) = arena(&data);
+    let mut t = BossTracker::new(data);
+    feed(&mut t, &[generated_seed("10:00:00", 80, &arena_id, 1), slain("10:01:00"), generated("10:02:00", 65, "G_Endgame_Town")]);
+    feed(&mut t, &[generated_seed("11:00:00", 80, &arena_id, 2)]);
+    let rows = t.state().per_boss;
+    assert_eq!(rows.len(), 1);
+    assert_eq!((rows[0].boss.as_str(), rows[0].fights, rows[0].attempts, rows[0].deaths), (name.as_str(), 2, 2, 1));
+    assert_eq!(rows[0].attempts_by_day.values().sum::<u32>(), 2);
+}

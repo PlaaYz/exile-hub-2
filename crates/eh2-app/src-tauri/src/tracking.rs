@@ -214,9 +214,7 @@ pub(crate) fn change_store<T>(app: &AppHandle, change: impl FnOnce(&mut Store) -
         let mut history = lock(&st.history);
         let mut next = history.clone();
         change(&mut next).and_then(|value| {
-            if st.history_writable {
-                store::write_json(&st.dir.join("history.json"), &next)?;
-            }
+            save_history(&st, &next)?;
             *history = next;
             Ok(value)
         })

@@ -70,6 +70,8 @@ pub struct Profile {
     pub map_notes: BTreeMap<String, MapNote>,
     /// Jornada encerrada: não aparece na lista de personagens.
     pub archived: bool,
+    /// Nome que o personagem arquivado tinha.
+    pub original: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -107,6 +109,9 @@ impl Store {
                 }
                 if let Some(p) = self.profiles.remove("") {
                     self.profiles.insert(name.clone(), p);
+                }
+                if let Some(b) = self.bases.remove("") {
+                    self.bases.insert(name.clone(), b);
                 }
             } else {
                 // o que o outro personagem jogou não vira deste; o tempo parado não conta como mapa nem luta
@@ -153,6 +158,9 @@ impl Store {
         if self.active.is_empty() {
             return Err("Digite o nome do personagem antes de arquivar.".into());
         }
+        if self.profile().archived {
+            return Err("Essa jornada já está arquivada.".into());
+        }
         let display = self.profile().display.clone();
         let mut title = format!("{display} (arquivado {date})");
         let mut n = 1;
@@ -167,11 +175,40 @@ impl Store {
         let mut profile = self.profiles.remove(&self.active).unwrap_or_default();
         profile.display = title.clone();
         profile.archived = true;
+        profile.original = display.clone();
         self.profiles.insert(key, profile);
         self.characters.insert(self.active.clone(), fresh);
         self.profile().display = display;
         self.bases.remove(&self.active);
         Ok(title)
+    }
+
+    /// Traz uma jornada arquivada de volta com o nome que tinha; o que esse nome juntou depois é arquivado.
+    /// Devolve o nome, que passa a ser o do personagem em jogo.
+    pub fn unarchive(&mut self, title: &str, date: &str) -> Result<String, String> {
+        let key = title.to_lowercase();
+        let profile = self.profiles.get(&key).filter(|p| p.archived).ok_or("Essa jornada não está arquivada.")?;
+        let name = profile.original.clone();
+        if name.is_empty() {
+            return Err("Não sei o nome que essa jornada tinha.".into());
+        }
+        let cursor = self.characters.get(&self.active).map(|s| s.cursor.clone()).unwrap_or_default();
+        self.switch(&name);
+        let used = |s: &Saved| !s.endgame.history.is_empty() || !s.bosses.history.is_empty() || !s.campaign.visited.is_empty();
+        if self.characters.get(&self.active).is_some_and(used) || !self.profile().done.is_empty() {
+            self.archive(date)?;
+        }
+        let mut saved = self.characters.remove(&key).unwrap_or_default();
+        saved.cursor = cursor;
+        saved.endgame.pid = 0;
+        saved.bosses.pid = 0;
+        let mut profile = self.profiles.remove(&key).unwrap_or_default();
+        profile.archived = false;
+        profile.display = name.clone();
+        self.characters.insert(self.active.clone(), saved);
+        self.profiles.insert(self.active.clone(), profile);
+        self.bases.remove(&self.active);
+        Ok(name)
     }
 
     /// Guarda o ponto de partida desta sessão do jogo, uma vez só.
@@ -182,15 +219,26 @@ impl Store {
     }
 
     /// Volta ao ponto de partida: reler o log depois disto conta a sessão de novo, uma vez só.
-    pub fn rewind(&mut self) -> Result<(), String> {
+    /// `session` = primeira linha do que o log vai reler agora; se não for a da sessão guardada, nada muda.
+    pub fn rewind(&mut self, session: &str) -> Result<(), String> {
         let base = self.bases.get(&self.active).ok_or("Ainda não há o ponto de partida desta sessão do jogo.")?;
+        if base.session != session {
+            return Err("O log não tem mais essa sessão inteira; nada foi mudado.".into());
+        }
         self.characters.insert(self.active.clone(), base.saved.clone());
         Ok(())
     }
 
     /// Junta mapas e lutas de um arquivo aos do personagem atual, sem repetir. Nunca mexe no cursor.
     pub fn merge_history(&mut self, maps: Vec<eh2_endgame::MapSession>, bosses: Vec<eh2_bosses::BossSession>) -> usize {
-        let saved = self.characters.entry(self.active.clone()).or_default();
+        // o ponto de partida também recebe: senão reprocessar apagaria o que foi importado
+        if let Some(base) = self.bases.get_mut(&self.active) {
+            Self::merge_into(&mut base.saved, maps.clone(), bosses.clone());
+        }
+        Self::merge_into(self.characters.entry(self.active.clone()).or_default(), maps, bosses)
+    }
+
+    fn merge_into(saved: &mut Saved, maps: Vec<eh2_endgame::MapSession>, bosses: Vec<eh2_bosses::BossSession>) -> usize {
         let before = (saved.endgame.history.len(), saved.bosses.history.len());
         let mut added = 0;
         let h = &mut saved.endgame.history;
@@ -296,7 +344,7 @@ impl Trackers {
             return false;
         }
         let c = &self.saved;
-        if c.offset > 0 && c.file == self.file {
+        if c.offset > 0 && !c.file.is_empty() && c.file == self.file && self.replay_until >= c.offset {
             return end <= c.offset;
         }
         // arquivo novo ou salvo antigo: pelo horário; outro processo é um jogo aberto depois, mesmo com o relógio mais cedo
@@ -534,7 +582,8 @@ mod tests {
         store.put(t.save());
         let counted = t.endgame.state();
         for _ in 0..2 {
-            store.rewind().unwrap();
+            assert!(store.rewind("outra sessão").is_err());
+            store.rewind("s1").unwrap();
             let mut again = reopen(&data, store.switch("Exile"), "a", &lines);
             // o mesmo marcador não sobrescreve o ponto de partida
             store.ensure_base("s1", again.save());
@@ -545,12 +594,20 @@ mod tests {
         let old = store.archive("2026-05-19").unwrap();
         assert_eq!(store.names(), ["Exile"]);
         assert_eq!(store.listed(true), std::slice::from_ref(&old));
-        assert!(store.rewind().is_err());
+        assert!(store.rewind("s1").is_err());
         let mut fresh = reopen(&data, store.switch("Exile"), "a", &lines);
         run(&mut fresh, &lines, "Exile");
         assert!(fresh.endgame.state().history.is_empty());
-        assert_eq!(store.switch(&old).endgame.history.len(), 1);
-        assert_eq!(store.names(), ["Exile", old.as_str()]);
+        // de volta com o nome de antes: conta de novo como o personagem em jogo
+        store.switch("Exile");
+        assert_eq!(store.unarchive(&old, "2026-05-20").unwrap(), "Exile");
+        assert!(store.listed(true).is_empty());
+        let mut back = reopen(&data, store.switch("Exile"), "a", &lines);
+        assert_eq!(back.endgame.state().history.len(), 1);
+        let longer =
+            LOG.to_owned() + &area(1, "12:00:00", "MapWoodland", 77) + "2026/05/19 12:01:00 1 2 [INFO Client 1] : Exile has been slain.\n";
+        run(&mut back, &positioned(&longer), "Exile");
+        assert_eq!(back.endgame.state().current.map(|m| m.deaths), Some(1));
     }
 
     #[test]
@@ -564,7 +621,11 @@ mod tests {
         let (maps, bosses) = (saved.endgame.history, saved.bosses.history);
         assert_eq!(store.merge_history(maps.clone(), bosses.clone()), 0);
         store.switch("Outro");
+        store.ensure_base("s1", Saved::default());
         assert_eq!(store.merge_history(maps, bosses), 2);
+        // reprocessar depois de importar não apaga o importado
+        store.rewind("s1").unwrap();
+        assert_eq!(store.switch("Outro").endgame.history.len(), 1);
     }
 
     #[test]

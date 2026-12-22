@@ -121,7 +121,7 @@ function versusAverage(): string {
 }
 let hint: string | null = null;
 const hintCard = () => hint
-  ? h("p", "dica", `Parece que você está jogando com ${hint}. `, button(`Usar ${hint}`, () => saveSettings({ ...settings, character: hint! })))
+  ? h("p", "dica", `${hint} subiu de nível nesta sessão. É o seu personagem? `, button(`Sim, usar ${hint}`, () => saveSettings({ ...settings, character: hint! })))
   : null;
 
 // ---------- abas ----------
@@ -188,7 +188,7 @@ function renderCampaign() {
     where ? h("p", "dica", `${where}${zone.name}.`) : null,
     h("p", "", `Nível da área: ${s.area_level ?? zone.level}. Seu nível: ${s.character_level ?? "?"}${gap}.`),
     s.level_gap !== null && s.level_gap < -3 ? h("p", "alerta", `Você está ${-s.level_gap} níveis abaixo da área.`) : null,
-    h("div", "card", h("h3", "", required.length ? `Passos (obrigatórios feitos: ${required.filter((t) => done(`${zone.area_id || zone.name}|${t}`)).length}/${required.length})` : "Passos"),
+    h("div", "card", h("h3", "", required.length ? `Passos (feitos: ${required.filter((t) => done(`${zone.area_id || zone.name}|${t}`)).length}/${required.length}, sem contar os marcados como opcionais)` : "Passos"),
       zone.steps.length ? hide("passos", h("div", "", ...zone.steps.map((t) => stepRow(zone, t)))) : h("p", "vazio", "Sem objetivo conhecido para esta zona.")),
     s.act_bonuses.length
       ? h("div", "card", h("h3", "", `Bônus do ato (${s.act_bonuses.filter((b) => done(`bonus|${s.act}|${b.id}`)).length}/${s.act_bonuses.length} marcados)`),
@@ -267,7 +267,10 @@ setInterval(() => {
 }, 30_000);
 
 // ---------- chefes ----------
-const killKey = (b: BossSession) => `matei|${b.boss}|${JSON.stringify(b.started_at)}`;
+const killKey = (b: BossSession) => {
+  const t = b.started_at;
+  return `matei|${b.boss}|${t.year}-${p2(t.month)}-${p2(t.day)} ${p2(t.hour)}:${p2(t.minute)}:${p2(t.second)}`;
+};
 /** Dias seguidos com entrada, contando do mais recente para trás. */
 function streak(days: string[]): number {
   const sorted = days.slice().sort().reverse();
@@ -296,7 +299,7 @@ function renderBosses() {
     h("h2", "", "Chefes"),
     h("p", "dica", "O log não diz se o chefe morreu: vitória aqui é só a que você marcar."),
     s.current
-      ? h("div", "card", h("h3", "", s.current.boss), h("p", "", `${s.in_arena ? "Na arena" : "Saiu da arena"}. Entrou ${times(s.current.attempts)}, ${result(s.current.deaths)}. Tempo: `, h("span", "cronometro-chefe", dur(liveBossSecs())), "."))
+      ? h("div", "card", h("h3", "", s.current.boss), h("p", "", `${s.in_arena ? "Na arena" : "Saiu da arena"}. Entrou ${times(s.current.attempts)}, ${result(s.current.deaths)}. Tempo: `, h("span", "cronometro-chefe", dur(liveBossSecs())), "."), mark(`Matei ${s.current.boss}`, killKey(s.current)))
       : h("p", "vazio", "Fora de arena de pinnacle."),
     t ? h("p", "", `Total do histórico — lutas: ${t.fights}, entradas: ${t.attempts}, mortes: ${t.deaths}, tempo total ${dur(t.total_secs)}, média ${dur(t.avg_secs)}.`) : null,
     s.per_boss.length ? h("h3", "", "Por chefe") : null,
@@ -594,11 +597,11 @@ $("arquivar").addEventListener("click", () => {
   say("jornada-msg", async () => `Guardado como ${await invoke<string>("archive_character", { date: today() })}.`);
 });
 $("reprocessar").addEventListener("click", () => {
-  if (!confirm("Contar de novo a sessão do jogo em andamento? Ela inteira conta para o personagem atual.")) return;
+  if (!confirm("Contar de novo a sessão do jogo em andamento? Só o que foi jogado com este personagem é recontado.")) return;
   say("jornada-msg", async () => { await invoke("reprocess"); return "Sessão reprocessada."; });
 });
 function renderArchived() {
-  show($("arquivados"), ...view.archived.map((n) => h("p", "", `${n} `, button("Voltar a usar", () => saveSettings({ ...settings, character: n })))));
+  show($("arquivados"), ...view.archived.map((n) => h("p", "", `${n} `, button("Voltar a usar", () => say("jornada-msg", async () => `De volta como ${await invoke<string>("unarchive_character", { title: n, date: today() })}.`)))));
 }
 
 // ---------- diagnóstico ----------
