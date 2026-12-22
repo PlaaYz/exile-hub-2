@@ -270,6 +270,15 @@
      "verified": true
     },
     {
+     "area_id": "G2_4_3",
+     "name": "Buried Shrines",
+     "level": 23,
+     "steps": [
+      "Opcional: Choose Offering (anel de resistência)"
+     ],
+     "verified": true
+    },
+    {
      "area_id": "G2_6",
      "name": "Valley of the Titans",
      "level": 24,
@@ -290,20 +299,11 @@
      "verified": true
     },
     {
-     "area_id": "G2_4_3",
-     "name": "Buried Shrines",
-     "level": 23,
-     "steps": [
-      "Opcional: Choose Offering (anel de resistência)"
-     ],
-     "verified": true
-    },
-    {
      "area_id": "G2_8",
      "name": "Deshar",
      "level": 28,
      "steps": [
-      "Pegar a carta do Fallen Dekhara (+2 pontos de passiva) e entregar ao Shambrin"
+      "Pegar a carta do Fallen Dekhara (+2 pontos de passiva) e entregar ao Shambrin (recompensa não confirmada na 1.0)"
      ],
      "verified": true
     },
@@ -530,15 +530,8 @@
      "steps": [
       "Matar Captain Hartlin",
       "Matar Omniphobia, Fear Manifest",
-      "Na cidade, falar com Tujen (+2 pontos de passiva)"
+      "Na cidade, falar com Tujen (+2 pontos de passiva) (recompensa não confirmada na 1.0)"
      ],
-     "verified": true
-    },
-    {
-     "area_id": "G4_8a",
-     "name": "Arastas",
-     "level": 52,
-     "steps": [],
      "verified": true
     },
     {
@@ -587,7 +580,7 @@
      "name": "Trial of the Ancestors",
      "level": 51,
      "steps": [
-      "Falar com Navali e Hinekora (+2 pontos de passiva)"
+      "Falar com Navali e Hinekora (+2 pontos de passiva) (recompensa não confirmada na 1.0)"
      ],
      "verified": true
     },
@@ -637,6 +630,13 @@
       "Pegar o pedaço do Torn Map",
       "Matar Scourge of the Skies"
      ],
+     "verified": true
+    },
+    {
+     "area_id": "G4_8a",
+     "name": "Arastas",
+     "level": 52,
+     "steps": [],
      "verified": true
     },
     {
@@ -695,7 +695,7 @@
      "name": "Oriath Harbour",
      "level": 54,
      "steps": [
-      "Matar Odyg, the Watch Sergeant (Broken Boss Face)"
+      "Matar Odyg, the Watch Sergeant"
      ],
      "verified": true
     },
@@ -704,7 +704,7 @@
      "name": "Slums of Theopolis",
      "level": 54,
      "steps": [
-      "Matar Ursea, Matron of the Slumborn (Broken Boss Face)"
+      "Matar Ursea, Matron of the Slumborn"
      ],
      "verified": true
     },
@@ -713,7 +713,7 @@
      "name": "The Cisterns",
      "level": 55,
      "steps": [
-      "Matar The Vermin Lord (Broken Boss Face)"
+      "Matar The Vermin Lord"
      ],
      "verified": true
     },
@@ -722,7 +722,7 @@
      "name": "Plaza of Patrons",
      "level": 55,
      "steps": [
-      "Matar The Profane Colossus (Broken Boss Face)"
+      "Matar The Profane Colossus"
      ],
      "verified": true
     },
@@ -740,7 +740,7 @@
      "name": "Eternal Pantheon",
      "level": 56,
      "steps": [
-      "Matar Phanos, Last Disciple of Auria (Broken Boss Face)"
+      "Matar Phanos, Last Disciple of Auria"
      ],
      "verified": true
     },
@@ -750,6 +750,15 @@
      "level": 56,
      "steps": [
       "Matar Caelus, Blighted Knight"
+     ],
+     "verified": true
+    },
+    {
+     "area_id": "G5_8_2",
+     "name": "Blighted Crypt",
+     "level": 58,
+     "steps": [
+      "Matar Heart of the Blight (+40 de Spirit)"
      ],
      "verified": true
     },
@@ -774,7 +783,7 @@
      "name": "Estate of the High Templar",
      "level": 58,
      "steps": [
-      "Matar Siro, the Tortured Beast (Broken Boss Face)"
+      "Matar Siro, the Tortured Beast"
      ],
      "verified": true
     },
@@ -783,42 +792,6 @@
      "name": "The Undercroft",
      "level": 58,
      "steps": [],
-     "verified": true
-    },
-    {
-     "area_id": "G5_13",
-     "name": "Cradle of the Nine",
-     "level": 59,
-     "steps": [
-      "Matar Paulius, Protector of the Nine (Broken Boss Face)"
-     ],
-     "verified": true
-    },
-    {
-     "area_id": "G5_14",
-     "name": "The Procession Hall",
-     "level": 59,
-     "steps": [
-      "Matar Nero, Pontifex of Utopia (Broken Boss Face)"
-     ],
-     "verified": true
-    },
-    {
-     "area_id": "G5_15",
-     "name": "Noble Terraces",
-     "level": 60,
-     "steps": [
-      "Matar Magnus, Gavel of the Saviour (Broken Boss Face)"
-     ],
-     "verified": true
-    },
-    {
-     "area_id": "G5_16",
-     "name": "Square of the Saviour",
-     "level": 60,
-     "steps": [
-      "Matar Lumerius (Broken Boss Face)"
-     ],
      "verified": true
     },
     {
@@ -831,11 +804,38 @@
      "verified": true
     },
     {
-     "area_id": "G5_8_2",
-     "name": "Blighted Crypt",
-     "level": 58,
+     "area_id": "G5_13",
+     "name": "Cradle of the Nine",
+     "level": 59,
      "steps": [
-      "Matar Heart of the Blight (+40 de Spirit)"
+      "Matar Paulius, Protector of the Nine"
+     ],
+     "verified": true
+    },
+    {
+     "area_id": "G5_14",
+     "name": "The Procession Hall",
+     "level": 59,
+     "steps": [
+      "Matar Nero, Pontifex of Utopia"
+     ],
+     "verified": true
+    },
+    {
+     "area_id": "G5_15",
+     "name": "Noble Terraces",
+     "level": 60,
+     "steps": [
+      "Matar Magnus, Gavel of the Saviour"
+     ],
+     "verified": true
+    },
+    {
+     "area_id": "G5_16",
+     "name": "Square of the Saviour",
+     "level": 60,
+     "steps": [
+      "Matar Lumerius"
      ],
      "verified": true
     }
@@ -857,7 +857,7 @@
      "name": "Doryani's Dream",
      "level": 61,
      "steps": [
-      "Matar Doryani, the Prodigium (Broken Boss Face)"
+      "Matar Doryani, the Prodigium"
      ],
      "verified": true
     },
@@ -866,7 +866,7 @@
      "name": "Asala's Dream",
      "level": 62,
      "steps": [
-      "Matar Asala, the Divine Sekhema (Broken Boss Face)"
+      "Matar Asala, the Divine Sekhema"
      ],
      "verified": true
     },
@@ -875,7 +875,7 @@
      "name": "Tavakai's Dream",
      "level": 63,
      "steps": [
-      "Matar Tavakai, the Ngakuramakoi (Broken Boss Face)"
+      "Matar Tavakai, the Ngakuramakoi"
      ],
      "verified": true
     },
@@ -900,7 +900,7 @@
      "name": "Nexus of Nightmare",
      "level": 64,
      "steps": [
-      "Matar The Beast (Broken Boss Face)"
+      "Matar The Beast"
      ],
      "verified": true
     }
