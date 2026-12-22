@@ -107,6 +107,11 @@ pub struct BossTracker {
     seed: u64,
     /// Game process of the last record: a new one means the game was restarted.
     pid: u32,
+    last_seen: i64,
+    /// Seconds of the open session during which the game was closed.
+    offline: i64,
+    /// The game was closed inside the arena: going back in is the same attempt.
+    resume: bool,
 }
 
 const HISTORY_MAX: usize = 100;
@@ -120,6 +125,9 @@ impl BossTracker {
             in_arena: false,
             seed: 0,
             pid: 0,
+            last_seen: 0,
+            offline: 0,
+            resume: false,
         }
     }
 
@@ -134,7 +142,7 @@ impl BossTracker {
     fn touch(&mut self, now: &LogTime) {
         if let Some(s) = self.current.as_mut().filter(|_| self.in_arena) {
             // The PC clock can go back.
-            s.duration_secs = (now.seconds() - s.started_at.seconds()).max(0);
+            s.duration_secs = (now.seconds() - s.started_at.seconds() - self.offline).max(0);
         }
     }
 
@@ -156,8 +164,13 @@ impl Module for BossTracker {
         if record.pid != self.pid {
             // the time the game was closed is not fight time
             self.pid = record.pid;
+            if self.current.is_some() {
+                self.offline += (now.seconds() - self.last_seen).max(0);
+                self.resume = self.in_arena;
+            }
             self.in_arena = false;
         }
+        self.last_seen = now.seconds();
         self.touch(now);
         match &record.event {
             GameEvent::AreaGenerated {
@@ -178,7 +191,9 @@ impl Module for BossTracker {
                 let same = self.seed == *seed && self.current.as_ref().is_some_and(|s| s.area_id == area_id);
                 match boss {
                     Some(_) if same => {
-                        if let Some(s) = self.current.as_mut() {
+                        if let Some(s) = self.current.as_mut()
+                            && !std::mem::take(&mut self.resume)
+                        {
                             s.attempts += 1;
                         }
                     }
@@ -194,6 +209,8 @@ impl Module for BossTracker {
                             outcome: Outcome::Unknown,
                         };
                         self.close();
+                        self.offline = 0;
+                        self.resume = false;
                         self.current = Some(session);
                         self.seed = *seed;
                     }

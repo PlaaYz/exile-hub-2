@@ -217,3 +217,18 @@ fn game_restart_is_not_map_time_and_history_is_capped() {
     }
     assert_eq!(t.state().history.len(), 100);
 }
+
+#[test]
+fn reentering_after_a_restart_skips_the_closed_time() {
+    use eh2_core::Module;
+    let data = eh2_endgame::EndgameData::from_json(include_str!("../../../data/endgame.json")).unwrap();
+    let mut t = eh2_endgame::MapTracker::new(data);
+    let ev = |pid: u32, time: &str, area: &str| {
+        eh2_core::parse_line(&format!("2026/05/19 {time} 1 2 [DEBUG Client {pid}] Generating level 79 area \"{area}\" with seed 7")).unwrap()
+    };
+    t.on_event(&ev(1, "10:00:00", "MapWoodland"));
+    t.on_event(&ev(1, "10:05:00", "G_Endgame_Town"));
+    t.on_event(&ev(2, "20:00:00", "MapWoodland"));
+    t.on_event(&ev(2, "20:01:00", "G_Endgame_Town"));
+    assert_eq!(t.state().current.unwrap().duration_secs, 6 * 60);
+}

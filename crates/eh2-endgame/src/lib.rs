@@ -198,11 +198,14 @@ pub struct MapTracker {
     awaiting_name: bool,
     /// Game process of the last record: a new one means the game was restarted.
     pid: u32,
+    last_seen: i64,
+    /// Seconds of the open session during which the game was closed.
+    offline: i64,
 }
 
 impl MapTracker {
     pub fn new(data: EndgameData) -> Self {
-        Self { data, current: None, history: Vec::new(), left_map: false, awaiting_name: false, pid: 0 }
+        Self { data, current: None, history: Vec::new(), left_map: false, awaiting_name: false, pid: 0, last_seen: 0, offline: 0 }
     }
 
     pub fn state(&self) -> EndgameState {
@@ -234,10 +237,14 @@ impl Module for MapTracker {
         let now = record.time.seconds();
         if record.pid != self.pid {
             // the time the game was closed is not map time; the session stays open (crash, same seed)
+            if self.current.is_some() {
+                self.offline += (now - self.last_seen).max(0);
+            }
             self.pid = record.pid;
             self.left_map = self.current.is_some();
             self.awaiting_name = false;
         }
+        self.last_seen = now;
         match &record.event {
             GameEvent::AreaGenerated { level, area_id, seed, area_kind } => {
                 if matches!(area_kind, AreaKind::Town | AreaKind::Hideout) {
@@ -245,7 +252,7 @@ impl Module for MapTracker {
                     if let Some(s) = &mut self.current
                         && !self.left_map
                     {
-                        s.duration_secs = (now - s.started.seconds()).max(0); // PC clock may go back
+                        s.duration_secs = (now - s.started.seconds() - self.offline).max(0); // PC clock may go back
                         self.left_map = true;
                     }
                     return;
@@ -265,6 +272,7 @@ impl Module for MapTracker {
                     return;
                 }
                 self.close();
+                self.offline = 0;
                 self.current = Some(MapSession {
                     area_id: area_id.clone(),
                     name: self.data.map(area_id).map(|m| m.name.clone()),
@@ -294,7 +302,7 @@ impl Module for MapTracker {
         if let Some(s) = &mut self.current
             && !self.left_map
         {
-            s.duration_secs = (now - s.started.seconds()).max(0); // PC clock may go back
+            s.duration_secs = (now - s.started.seconds() - self.offline).max(0); // PC clock may go back
         }
     }
 }

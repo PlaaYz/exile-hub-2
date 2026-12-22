@@ -83,25 +83,28 @@ fn start_log(app: &AppHandle) {
     thread::spawn(move || bus.pump(LogTailer::open_session(path), DEFAULT_TICK, &pump_stop));
     let app = app.clone();
     thread::spawn(move || {
-        for rec in rx {
+        while let Ok(first) = rx.recv() {
             let st = app.state::<AppState>();
             let mut states = lock(&st.states);
             if stop.load(Ordering::Relaxed) {
                 break;
             }
-            if !matches!(rec.event, GameEvent::Whisper { .. }) {
-                let mut recent = lock(&st.recent);
-                if recent.len() == RECENT_EVENTS {
-                    recent.pop_front();
+            // tudo o que já está na fila (o replay da sessão ao abrir) vira um só estado para a tela
+            for rec in std::iter::once(first).chain(rx.try_iter()) {
+                if !matches!(rec.event, GameEvent::Whisper { .. }) {
+                    let mut recent = lock(&st.recent);
+                    if recent.len() == RECENT_EVENTS {
+                        recent.pop_front();
+                    }
+                    recent.push_back((*rec).clone());
                 }
-                recent.push_back((*rec).clone());
+                if logic::is_other_player(&rec.event, &lock(&st.settings).character) {
+                    continue;
+                }
+                campaign.on_event(&rec);
+                endgame.on_event(&rec);
+                bosses.on_event(&rec);
             }
-            if logic::is_other_player(&rec.event, &lock(&st.settings).character) {
-                continue;
-            }
-            campaign.on_event(&rec);
-            endgame.on_event(&rec);
-            bosses.on_event(&rec);
             publish(&app, &mut states, &campaign, &endgame, &bosses);
         }
     });
@@ -243,6 +246,12 @@ async fn import_build(text: String) -> Result<eh2_builds::Build, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Área de transferência, só quando o usuário clica em "Colar e ler".
+#[tauri::command]
+fn clipboard_text(app: AppHandle) -> Result<String, String> {
+    app.clipboard().read_text().map_err(|e| format!("Não deu para ler a área de transferência: {e}"))
+}
+
 /// Texto de um waystone copiado no jogo (Ctrl+C). O app só lê o que o usuário colou.
 #[tauri::command]
 fn read_waystone(text: String) -> Result<eh2_endgame::Waystone, String> {
@@ -327,7 +336,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![snapshot, save_settings, import_build, install_update, update_data, bug_report, read_waystone])
+        .invoke_handler(tauri::generate_handler![snapshot, save_settings, import_build, install_update, update_data, bug_report, read_waystone, clipboard_text])
         .run(tauri::generate_context!());
     if let Err(e) = result {
         error_log(&format!("Exile Hub 2 não abriu: {e}"));

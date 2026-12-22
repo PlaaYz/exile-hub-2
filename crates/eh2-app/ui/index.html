@@ -9,34 +9,35 @@
     <header>
       <strong>Exile Hub 2</strong>
       <nav role="tablist">
-        <button role="tab" data-tab="campanha" aria-controls="campanha">Campanha</button>
-        <button role="tab" data-tab="builds" aria-controls="builds">Builds</button>
-        <button role="tab" data-tab="endgame" aria-controls="endgame">Endgame</button>
-        <button role="tab" data-tab="bosses" aria-controls="bosses">Chefes</button>
-        <button role="tab" data-tab="config" aria-controls="config">Configurações</button>
+        <button role="tab" id="aba-campanha" data-tab="campanha" aria-controls="campanha">Campanha</button>
+        <button role="tab" id="aba-builds" data-tab="builds" aria-controls="builds">Builds</button>
+        <button role="tab" id="aba-endgame" data-tab="endgame" aria-controls="endgame">Endgame</button>
+        <button role="tab" id="aba-bosses" data-tab="bosses" aria-controls="bosses">Chefes</button>
+        <button role="tab" id="aba-config" data-tab="config" aria-controls="config">Configurações</button>
       </nav>
       <button id="bug" title="Copia um relatório (versões e últimos eventos do log, sem mensagens privadas) e salva na pasta do app">Relatar bug</button>
     </header>
     <p id="aviso" class="aviso" hidden></p>
     <p id="atualizacao" class="faixa" hidden><span id="atualizacao-texto"></span> <button id="atualizar">Atualizar</button></p>
     <main>
-      <section id="campanha" role="tabpanel"></section>
-      <section id="builds" role="tabpanel">
+      <section id="campanha" role="tabpanel" aria-labelledby="aba-campanha"></section>
+      <section id="builds" role="tabpanel" aria-labelledby="aba-builds">
         <label for="build-texto">Código do Path of Building ou link (pobb.in, poe.ninja, maxroll, pastebin...)</label>
         <textarea id="build-texto" rows="4" spellcheck="false"></textarea>
         <button id="importar">Importar</button>
         <div id="build-saida" aria-live="polite"></div>
       </section>
-      <section id="endgame" role="tabpanel">
+      <section id="endgame" role="tabpanel" aria-labelledby="aba-endgame">
         <div id="endgame-estado"></div>
         <h3>Ler waystone</h3>
         <label for="waystone-texto">Copie o waystone no jogo (Ctrl+C, jogo em inglês) e cole aqui</label>
         <textarea id="waystone-texto" rows="6" spellcheck="false"></textarea>
+        <button type="button" id="colar-waystone">Colar e ler</button>
         <button type="button" id="ler-waystone">Ler</button>
         <div id="waystone-saida" aria-live="polite"></div>
       </section>
-      <section id="bosses" role="tabpanel"></section>
-      <section id="config" role="tabpanel">
+      <section id="bosses" role="tabpanel" aria-labelledby="aba-bosses"></section>
+      <section id="config" role="tabpanel" aria-labelledby="aba-config">
         <form id="form-config">
           <label>Client.txt ou pasta do jogo (vazio = procurar sozinho)
             <input name="log_path" spellcheck="false" />

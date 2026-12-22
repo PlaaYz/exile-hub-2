@@ -160,3 +160,18 @@ fn verified_defaults_to_false_and_citadels_are_not_bosses() {
     let all = Bosses::from_json(DATA).unwrap();
     assert!(all.pinnacles.iter().all(|p| !p.area_id.contains("Citadel")));
 }
+
+#[test]
+fn restart_inside_the_arena_is_not_a_new_attempt() {
+    use eh2_core::Module;
+    let data = eh2_bosses::Bosses::from_json(include_str!("../../../data/bosses.json")).unwrap();
+    let area = data.pinnacles.iter().find(|p| !p.area_id.is_empty()).unwrap().area_id.clone();
+    let mut t = eh2_bosses::BossTracker::new(data);
+    let ev = |pid: u32, time: &str| {
+        eh2_core::parse_line(&format!("2026/05/19 {time} 1 2 [DEBUG Client {pid}] Generating level 80 area \"{area}\" with seed 7")).unwrap()
+    };
+    t.on_event(&ev(1, "10:00:00"));
+    t.on_event(&ev(2, "20:00:00"));
+    let s = t.state().current.unwrap();
+    assert_eq!((s.attempts, s.duration_secs), (1, 0));
+}

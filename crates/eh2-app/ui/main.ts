@@ -41,15 +41,18 @@ const tabs = [...document.querySelectorAll<HTMLButtonElement>("[role=tab]")];
 function openTab(id: string) {
   for (const t of tabs) {
     t.setAttribute("aria-selected", String(t.dataset.tab === id));
+    t.tabIndex = t.dataset.tab === id ? 0 : -1;
     $(t.dataset.tab!).hidden = t.dataset.tab !== id;
   }
 }
 tabs.forEach((t) => t.addEventListener("click", () => openTab(t.dataset.tab!)));
 document.querySelector("[role=tablist]")!.addEventListener("keydown", (ev) => {
-  const step = { ArrowRight: 1, ArrowLeft: -1 }[(ev as KeyboardEvent).key];
+  const key = (ev as KeyboardEvent).key;
   const i = tabs.indexOf(document.activeElement as HTMLButtonElement);
-  if (!step || i < 0) return;
-  const next = tabs[(i + step + tabs.length) % tabs.length];
+  const to = ({ ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 } as Record<string, number>)[key];
+  if (to === undefined || i < 0) return;
+  ev.preventDefault();
+  const next = tabs[(to + tabs.length) % tabs.length];
   next.focus();
   openTab(next.dataset.tab!);
 });
@@ -139,6 +142,15 @@ $("ler-waystone").addEventListener("click", async () => {
     ));
   } catch (e) {
     show(el, h("p", "erro", String(e)));
+  }
+});
+
+$("colar-waystone").addEventListener("click", async () => {
+  try {
+    $<HTMLTextAreaElement>("waystone-texto").value = await invoke<string>("clipboard_text");
+    $("ler-waystone").click();
+  } catch (e) {
+    show($("waystone-saida"), h("p", "erro", String(e)));
   }
 });
 
