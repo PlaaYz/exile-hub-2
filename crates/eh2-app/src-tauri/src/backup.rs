@@ -1,7 +1,7 @@
 //! Exportar, importar, fazer backup, restaurar, arquivar e reprocessar.
 use crate::commands::save_builds;
 use crate::*;
-use eh2_core::LogTailer;
+use eh2_core::{LogTailer, SESSION_MARK};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use store::BuildList;
@@ -200,15 +200,18 @@ pub(crate) fn archive_character(app: AppHandle, date: String) -> Result<String, 
 /// Volta a usar uma jornada arquivada, com o nome que ela tinha.
 #[tauri::command]
 pub(crate) fn unarchive_character(app: AppHandle, st: State<'_, AppState>, title: String, date: String) -> Result<String, String> {
-    let name = change_store(&app, |history| {
-        let name = history.unarchive(&title, &date)?;
-        let mut settings = lock(&st.settings);
-        let mut next = settings.clone();
-        next.character = name.clone();
-        store::write_json(&st.dir.join("settings.json"), &next)?;
-        *settings = next;
-        Ok(name)
-    })?;
+    let name = change_store_then(
+        &app,
+        |history| history.unarchive(&title, &date),
+        |st, name| {
+            let mut settings = lock(&st.settings);
+            let mut next = settings.clone();
+            next.character = name.clone();
+            store::write_json(&st.dir.join("settings.json"), &next)?;
+            *settings = next;
+            Ok(())
+        },
+    )?;
     let _ = app.emit("settings://state", lock(&st.settings).clone());
     Ok(name)
 }
@@ -218,8 +221,18 @@ pub(crate) fn unarchive_character(app: AppHandle, st: State<'_, AppState>, title
 pub(crate) fn reprocess(app: AppHandle, st: State<'_, AppState>) -> Result<(), String> {
     let path = lock(&st.log_path).clone().ok_or("Nenhum log encontrado.")?;
     // o que a releitura vai ver primeiro precisa ser o começo da sessão guardada
-    let first = LogTailer::open_session(path).poll_lines().ok().and_then(|l| l.into_iter().next()).unwrap_or_default();
-    change_store(&app, |history| history.rewind(&first))
+    let lines = LogTailer::open_session(path).poll_lines().unwrap_or_default();
+    let first = session_start(&lines)?;
+    change_store(&app, |history| history.rewind(first))
+}
+
+/// A linha que abre a sessão relida, ou por que não dá para reprocessar.
+fn session_start(lines: &[String]) -> Result<&str, &'static str> {
+    let first = lines.first().ok_or("Não consegui ler o log; nada foi mudado.")?;
+    if !first.contains(SESSION_MARK) {
+        return Err("Não achei o começo da sessão do jogo nos últimos 64 MB do log; nada foi mudado.");
+    }
+    Ok(first)
 }
 
 #[tauri::command]
@@ -230,6 +243,15 @@ pub(crate) fn export_diagnostics(st: State<'_, AppState>, text: String) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reprocess_says_why_it_cannot_run() {
+        let line = |t: &str| format!("2026/05/19 12:00:00 {t}");
+        assert!(session_start(&[]).unwrap_err().contains("ler o log"));
+        assert!(session_start(&[line("1 2 [INFO Client 1] : x")]).unwrap_err().contains("64 MB"));
+        let open = [line(SESSION_MARK)];
+        assert_eq!(session_start(&open).unwrap(), open[0]);
+    }
 
     fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("eh2-backup-{}-{name}", std::process::id()));

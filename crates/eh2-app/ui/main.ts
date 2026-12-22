@@ -158,10 +158,12 @@ function stepRow(zone: Zone, text: string): HTMLElement {
   if (boss) row.append(h("span", "etiqueta", "chefe"));
   return row;
 }
+/** Sem acento e sem maiúscula: "coracao" acha "Coração". */
+const plain = (t: string) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 function renderZones() {
   const s = campaign;
-  const wanted = zoneFilter.value.trim().toLowerCase();
-  show($("zonas-ato"), ...(s?.act_zones ?? []).filter((z) => z.name.toLowerCase().includes(wanted)).map((z) =>
+  const wanted = plain(zoneFilter.value.trim());
+  show($("zonas-ato"), ...(s?.act_zones ?? []).filter((z) => plain(z.name).includes(wanted)).map((z) =>
     h("li", z.current ? "atual" : z.visited ? "visitada" : "",
       `${z.current ? "▶" : z.visited ? "✓" : "·"} ${z.name} (nível ${z.level})${z.current ? " — atual" : z.next ? " — próxima" : z.visited ? " — visitada" : ""}`)));
 }
@@ -653,7 +655,7 @@ $("exportar-diagnostico").addEventListener("click", () => {
   const text = `${document.title}\n\nMensagens não reconhecidas:\n${messagesText()}\n\nÁreas desconhecidas:\n${areasText()}\n\nErros:\n${(latest?.errors ?? []).join("\n")}\n`;
   say("diagnostico-msg", async () => `Salvo em ${await invoke<string>("export_diagnostics", { text })}`);
 });
-$("limpar-erros").addEventListener("click", () => say("diagnostico-msg", async () => { await invoke("clear_errors"); extra = ""; return "Erros limpos."; }));
+$("limpar-erros").addEventListener("click", () => say("diagnostico-msg", async () => { await invoke("clear_errors"); if (latest) latest.errors = []; extra = ""; return "Erros limpos."; }));
 $("procurar-atualizacao").addEventListener("click", () => {
   $("atualizacao-msg").textContent = "Procurando…";
   say("atualizacao-msg", () => invoke<string>("check_update_now"));
@@ -726,7 +728,7 @@ if (isMini) {
   document.querySelector("header")!.style.display = "none";
   document.querySelector("main")!.hidden = true;
   $("mini").hidden = false;
-  addEventListener("keydown", (e) => { if (e.key === "Escape") invoke("toggle_mini"); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") run("toggle_mini", {}); });
 }
 
 // ---------- resumo ----------

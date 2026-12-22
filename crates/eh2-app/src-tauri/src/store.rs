@@ -12,9 +12,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::logic::{self, GameData};
 
-/// Até onde o log já foi contado: segundo do último evento e quantos eventos daquele segundo.
-/// Reler a sessão ao abrir pula esses, então nada é contado duas vezes.
-/// Até onde o log já foi contado.
+/// Até onde o log já foi contado. Reler a sessão ao abrir pula o que está antes, então nada conta duas vezes.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Cursor {

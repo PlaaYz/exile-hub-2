@@ -29,9 +29,13 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// Arquivo ausente ou inválido = padrão (o usuário não perde a janela por causa de um JSON quebrado).
+    /// Arquivo ausente ou inválido = padrão (o usuário não perde a janela por causa de um JSON quebrado);
+    /// o ilegível fica guardado em `.corrompido` e vai para o log de erros.
     pub fn load(path: &Path) -> Self {
-        std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        crate::store::read_json(path).unwrap_or_else(|e| {
+            crate::log_error(&e);
+            Self::default()
+        })
     }
 }
 
@@ -137,7 +141,9 @@ pub fn current_revision(dir: &Path, name: &str) -> u64 {
         "endgame.json" => ENDGAME_JSON,
         _ => BOSSES_JSON,
     };
-    std::fs::read_to_string(dir.join(name)).map_or(0, |t| revision(&t)).max(revision(embedded))
+    // uma cópia local que não carrega não conta: senão ela travaria as atualizações desse arquivo
+    let local = std::fs::read_to_string(dir.join(name)).ok().filter(|t| data_version(name, t).is_ok());
+    local.map_or(0, |t| revision(&t)).max(revision(embedded))
 }
 
 /// Grava o arquivo baixado? Só se parsear e tiver `revision` maior que a atual. Devolve o `game_version` novo.
@@ -282,6 +288,16 @@ pub fn bug_report<'a>(versions: &[(String, String, bool)], records: impl IntoIte
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_broken_local_data_file_does_not_block_updates() {
+        let dir = std::env::temp_dir().join(format!("eh2-rev-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let shipped = current_revision(&dir, "bosses.json");
+        std::fs::write(dir.join("bosses.json"), format!(r#"{{"revision": {}}}"#, shipped + 9)).unwrap();
+        assert_eq!(current_revision(&dir, "bosses.json"), shipped);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
     use eh2_core::{LogTime, WhisperDirection};
 
     fn rec(event: GameEvent) -> LogRecord {

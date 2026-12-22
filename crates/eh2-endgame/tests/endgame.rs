@@ -276,3 +276,20 @@ fn history_grouped_by_map_and_by_day() {
     let days: Vec<(&str, usize)> = s.days.iter().map(|d| (d.date.as_str(), d.maps)).collect();
     assert_eq!(days, [("2026-12-20", 1), ("2026-12-19", 1)]);
 }
+
+#[test]
+fn map_row_keeps_the_last_known_tier() {
+    let mut t = tracker();
+    feed(
+        &mut t,
+        &[
+            generated("10:00:00", 79, "MapWoodland", 1),
+            generated("10:05:00", 65, "G_Endgame_Town", 9),
+            // nível sem tier conhecido
+            generated("10:10:00", 30, "MapWoodland", 2),
+            generated("10:15:00", 65, "G_Endgame_Town", 9),
+        ],
+    );
+    let s = t.state();
+    assert_eq!((s.history.len(), s.by_map[0].tier), (2, Some(15)));
+}

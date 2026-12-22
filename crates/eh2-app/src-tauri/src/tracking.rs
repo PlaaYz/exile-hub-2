@@ -206,6 +206,15 @@ fn tooltip(states: &serde_json::Map<String, Value>) -> String {
 /// Muda o que é dos trackers (restaurar, arquivar, juntar, reprocessar): para o log, muda uma cópia, grava, e
 /// religa o log em qualquer caso.
 pub(crate) fn change_store<T>(app: &AppHandle, change: impl FnOnce(&mut Store) -> Result<T, String>) -> Result<T, String> {
+    change_store_then(app, change, |_, _| Ok(()))
+}
+
+/// `after` só roda com o histórico já gravado, e antes de o log religar (o que ele mudar vale na religada).
+pub(crate) fn change_store_then<T>(
+    app: &AppHandle,
+    change: impl FnOnce(&mut Store) -> Result<T, String>,
+    after: impl FnOnce(&AppState, &T) -> Result<(), String>,
+) -> Result<T, String> {
     let st = app.state::<AppState>();
     let done = {
         // com `states` preso, a thread do log vê o stop antes de gravar qualquer coisa
@@ -219,6 +228,7 @@ pub(crate) fn change_store<T>(app: &AppHandle, change: impl FnOnce(&mut Store) -
             Ok(value)
         })
     };
+    let done = done.and_then(|value| after(&st, &value).map(|()| value));
     start_log(app);
     done
 }

@@ -100,6 +100,9 @@ pub(crate) fn update_data_files(app: &AppHandle) -> Result<Vec<String>, String> 
     if !errors.is_empty() && changed.is_empty() {
         return Err(errors.join(" "));
     }
+    for e in &errors {
+        log_error(&format!("dados: {e}"));
+    }
     // marca a checagem do dia só quando deu certo: abrir sem internet não trava por 24 h
     if errors.is_empty() {
         let _ = std::fs::write(st.dir.join(DATA_CHECK_FILE), "");
