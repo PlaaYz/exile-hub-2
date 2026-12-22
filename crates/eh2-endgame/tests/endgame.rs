@@ -288,6 +288,8 @@ fn map_row_keeps_the_last_known_tier() {
             // nível sem tier conhecido
             generated("10:10:00", 30, "MapWoodland", 2),
             generated("10:15:00", 65, "G_Endgame_Town", 9),
+            // o mapa seguinte fecha o anterior
+            generated("10:20:00", 79, "MapCrypt", 3),
         ],
     );
     let s = t.state();
