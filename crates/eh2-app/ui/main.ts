@@ -647,7 +647,7 @@ $("copiar-areas").addEventListener("click", () => copyDiagnostic(areasText(), ""
 $("copiar-mensagens").addEventListener("click", () => copyDiagnostic(messagesText(), namesWarning));
 $("exportar-diagnostico").addEventListener("click", () => {
   if (!confirm("O arquivo pode ter nomes de outros jogadores. Exportar?")) return;
-  const text = `Exile Hub 2 ${document.title}\n\nMensagens não reconhecidas:\n${messagesText()}\n\nÁreas desconhecidas:\n${areasText()}\n\nErros:\n${(latest?.errors ?? []).join("\n")}\n`;
+  const text = `${document.title}\n\nMensagens não reconhecidas:\n${messagesText()}\n\nÁreas desconhecidas:\n${areasText()}\n\nErros:\n${(latest?.errors ?? []).join("\n")}\n`;
   say("diagnostico-msg", async () => `Salvo em ${await invoke<string>("export_diagnostics", { text })}`);
 });
 $("limpar-erros").addEventListener("click", () => say("diagnostico-msg", async () => { await invoke("clear_errors"); extra = ""; return "Erros limpos."; }));
