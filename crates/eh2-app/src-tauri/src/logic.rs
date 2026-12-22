@@ -227,7 +227,8 @@ mod tests {
 
     #[test]
     fn bug_report_drops_whispers_and_keeps_last_50() {
-        let mut recs: Vec<LogRecord> = (1..=60).map(|l| rec(GameEvent::LevelUp { character: "Exile".into(), class: "Sorceress".into(), level: l })).collect();
+        let mut recs: Vec<LogRecord> =
+            (1..=60).map(|l| rec(GameEvent::LevelUp { character: "Exile".into(), class: "Sorceress".into(), level: l })).collect();
         recs.push(rec(GameEvent::Whisper { direction: WhisperDirection::From, from: "Outro".into(), message: "segredo".into() }));
         let text = bug_report(&[("campaign.json".into(), "4.5.0b".into(), false)], &recs);
         assert!(text.contains(APP_VERSION) && text.contains("campaign.json: 4.5.0b"));

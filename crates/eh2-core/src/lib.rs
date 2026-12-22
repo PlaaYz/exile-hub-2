@@ -7,7 +7,7 @@ pub mod item;
 pub mod log;
 pub mod paths;
 
-pub use bus::{EventBus, Module, DEFAULT_TICK};
+pub use bus::{DEFAULT_TICK, EventBus, Module};
 pub use event::{AreaKind, GameEvent, LogRecord, LogTime, WhisperDirection};
-pub use item::{parse_item_text, ItemText, Rarity};
-pub use log::{parse_line, LogTailer};
+pub use item::{ItemText, Rarity, parse_item_text};
+pub use log::{LogTailer, parse_line};

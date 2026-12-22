@@ -6,11 +6,7 @@ pub fn parse_line(line: &str) -> Option<LogRecord> {
     let mut it = line.trim_end().splitn(5, ' ');
     let (date, clock, _tick, _hash, rest) = (it.next()?, it.next()?, it.next()?, it.next()?, it.next()?);
     let (head, message) = rest.strip_prefix('[')?.split_once("] ")?;
-    Some(LogRecord {
-        time: parse_time(date, clock)?,
-        pid: head.rsplit(' ').next()?.parse().ok()?,
-        event: parse_message(message)?,
-    })
+    Some(LogRecord { time: parse_time(date, clock)?, pid: head.rsplit(' ').next()?.parse().ok()?, event: parse_message(message)? })
 }
 
 fn parse_time(date: &str, clock: &str) -> Option<LogTime> {
@@ -87,7 +83,9 @@ mod tests {
     // Lines copied from a real PoE 2 Client.txt (4.5.0b, 2026/05), names and IPs replaced.
     #[test]
     fn real_poe2_lines() {
-        let r = parse_line(r#"2026/05/16 17:31:45 28749281 2caa22d2 [DEBUG Client 14152] Generating level 1 area "G1_1" with seed 434313249"#).unwrap();
+        let r =
+            parse_line(r#"2026/05/16 17:31:45 28749281 2caa22d2 [DEBUG Client 14152] Generating level 1 area "G1_1" with seed 434313249"#)
+                .unwrap();
         assert_eq!(r.pid, 14152);
         assert_eq!(r.time, LogTime { year: 2026, month: 5, day: 16, hour: 17, minute: 31, second: 45 });
         assert_eq!(

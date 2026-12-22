@@ -49,10 +49,7 @@ impl std::error::Error for BuildError {}
 pub fn decode_code(code: &str) -> Result<String, BuildError> {
     let bytes = base64_decode(code).ok_or(BuildError::Base64)?;
     let mut out = Vec::new();
-    flate2::read::ZlibDecoder::new(bytes.as_slice())
-        .take(MAX_XML_BYTES + 1)
-        .read_to_end(&mut out)
-        .map_err(|_| BuildError::Zlib)?;
+    flate2::read::ZlibDecoder::new(bytes.as_slice()).take(MAX_XML_BYTES + 1).read_to_end(&mut out).map_err(|_| BuildError::Zlib)?;
     if out.len() as u64 > MAX_XML_BYTES {
         return Err(BuildError::TooLarge);
     }
@@ -365,8 +362,10 @@ mod tests {
 
     #[test]
     fn clipboard_text_magic_and_unique() {
-        assert_eq!(clipboard_text("Rarity: MAGIC\nSapphire Ring of the Fox\nItem Level: 5").as_deref(),
-            Some("Rarity: Magic\nSapphire Ring of the Fox\n--------\nItem Level: 5"));
+        assert_eq!(
+            clipboard_text("Rarity: MAGIC\nSapphire Ring of the Fox\nItem Level: 5").as_deref(),
+            Some("Rarity: Magic\nSapphire Ring of the Fox\n--------\nItem Level: 5")
+        );
         assert_eq!(clipboard_text("Rarity: UNIQUE\nX\nY").as_deref(), Some("Rarity: Unique\nX\nY"));
         assert_eq!(clipboard_text("nope"), None);
         assert_eq!(clipboard_text("Rarity: RARE\nonly name"), None);

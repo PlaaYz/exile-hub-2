@@ -27,7 +27,6 @@ pub struct MapInfo {
     pub verified: bool,
 }
 
-
 #[derive(Debug)]
 pub enum EndgameError {
     Json(serde_json::Error),
@@ -224,7 +223,8 @@ impl MapTracker {
     fn is_map(&self, area_id: &str, kind: &AreaKind) -> bool {
         // AreaKind::Map covers `Map*` ids; the data file is a fallback while classify is unconfirmed.
         // Citadels are Atlas maps; the other `MapUberBoss_*` are pinnacle arenas of eh2-bosses.
-        (!area_id.starts_with("MapUberBoss_") || area_id.contains("Citadel")) && (*kind == AreaKind::Map || self.data.map(area_id).is_some())
+        (!area_id.starts_with("MapUberBoss_") || area_id.contains("Citadel"))
+            && (*kind == AreaKind::Map || self.data.map(area_id).is_some())
     }
 }
 

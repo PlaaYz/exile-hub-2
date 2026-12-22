@@ -20,11 +20,7 @@ fn data_file_loads_and_log_confirmed_zones_have_ids() {
     let route = Route::from_json(ROUTE).unwrap();
     assert_eq!(route.game_version, "poe2_production/tags/1.0.0c");
     for z in route.acts.iter().flat_map(|a| &a.zones) {
-        assert!(
-            !z.verified || !z.area_id.is_empty(),
-            "{} is verified without an id",
-            z.name
-        );
+        assert!(!z.verified || !z.area_id.is_empty(), "{} is verified without an id", z.name);
     }
 }
 
@@ -33,9 +29,7 @@ fn rejects_bad_json_and_duplicate_ids() {
     assert!(matches!(Route::from_json("{"), Err(CampaignError::Json(_))));
     let dup = r#"{"game_version":"x","acts":[{"act":1,"name":"Ato 1","zones":[
         {"area_id":"G1_1","name":"A","level":1},{"area_id":"G1_1","name":"B","level":2}]}]}"#;
-    assert!(
-        matches!(Route::from_json(dup), Err(CampaignError::DuplicateAreaId(id)) if id == "G1_1")
-    );
+    assert!(matches!(Route::from_json(dup), Err(CampaignError::DuplicateAreaId(id)) if id == "G1_1"));
 }
 
 #[test]
@@ -52,16 +46,10 @@ fn riverbank_then_town_keeps_zone() {
     );
     let s = t.state();
     assert_eq!(s.act, Some(1));
-    assert_eq!(
-        s.zone.as_ref().map(|z| z.name.as_str()),
-        Some("The Riverbank")
-    );
+    assert_eq!(s.zone.as_ref().map(|z| z.name.as_str()), Some("The Riverbank"));
     assert!(!s.zone.unwrap().steps.is_empty());
     assert_eq!(s.next_zone.map(|z| z.area_id), Some("G1_2".into()));
-    assert_eq!(
-        (s.character_level, s.area_level, s.level_gap),
-        (Some(2), Some(1), Some(1))
-    );
+    assert_eq!((s.character_level, s.area_level, s.level_gap), (Some(2), Some(1), Some(1)));
 
     // Town (level 15) changes neither the zone nor the area level.
     feed(
@@ -98,22 +86,9 @@ fn hideout_keeps_zone_and_new_act_by_id() {
 #[test]
 fn same_name_resolves_by_id() {
     let mut t = tracker();
-    feed(
-        &mut t,
-        &[
-            r#"2026/05/28 19:15:44 790025546 2caa22d2 [DEBUG Client 23332] Generating level 20 area "G2_3a" with seed 4080265034"#,
-        ],
-    );
-    assert_eq!(
-        t.state().next_zone.map(|z| z.area_id),
-        Some("G2_10_1".into())
-    );
-    feed(
-        &mut t,
-        &[
-            r#"2026/05/28 19:35:41 791223093 2caa22d2 [DEBUG Client 23332] Generating level 20 area "G2_3" with seed 1099116078"#,
-        ],
-    );
+    feed(&mut t, &[r#"2026/05/28 19:15:44 790025546 2caa22d2 [DEBUG Client 23332] Generating level 20 area "G2_3a" with seed 4080265034"#]);
+    assert_eq!(t.state().next_zone.map(|z| z.area_id), Some("G2_10_1".into()));
+    feed(&mut t, &[r#"2026/05/28 19:35:41 791223093 2caa22d2 [DEBUG Client 23332] Generating level 20 area "G2_3" with seed 1099116078"#]);
     assert_eq!(t.state().zone.map(|z| z.area_id), Some("G2_3".into()));
 }
 

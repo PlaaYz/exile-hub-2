@@ -7,11 +7,7 @@ const DATA: &str = include_str!("../../../data/bosses.json");
 /// The first pinnacle with an arena id in the data file (MapUberBoss_Monolith).
 // UNVERIFIED: arena ids come from poe2db, not from a Client.txt; confirm with a log that enters a pinnacle arena.
 fn arena(bosses: &Bosses) -> (String, String) {
-    let p = bosses
-        .pinnacles
-        .iter()
-        .find(|p| !p.area_id.is_empty())
-        .expect("data/bosses.json has an arena id");
+    let p = bosses.pinnacles.iter().find(|p| !p.area_id.is_empty()).expect("data/bosses.json has an arena id");
     (p.name.clone(), p.area_id.clone())
 }
 
@@ -71,26 +67,12 @@ fn arena_death_retry_and_leave() {
     assert_eq!(s.area_level, 82);
 
     // Back to the hideout and through the same arena again: same session, second attempt.
-    feed(
-        &mut t,
-        &[
-            generated("20:01:20", 80, "HideoutShoreline"),
-            generated("20:03:00", 82, &id),
-            slain("20:04:00"),
-        ],
-    );
+    feed(&mut t, &[generated("20:01:20", 80, "HideoutShoreline"), generated("20:03:00", 82, &id), slain("20:04:00")]);
     let s = t.state().current.unwrap();
     assert_eq!((s.attempts, s.deaths), (2, 2));
 
     // A death in the hideout is not the boss's; leaving for a map closes the session.
-    feed(
-        &mut t,
-        &[
-            generated("20:04:30", 80, "HideoutShoreline"),
-            slain("20:05:00"),
-            generated("20:06:00", 79, "MapCrypt"),
-        ],
-    );
+    feed(&mut t, &[generated("20:04:30", 80, "HideoutShoreline"), slain("20:05:00"), generated("20:06:00", 79, "MapCrypt")]);
     let st = t.state();
     assert!(st.current.is_none());
     assert_eq!(st.history.len(), 1);
@@ -140,13 +122,7 @@ fn new_seed_is_a_new_fight() {
 fn quest_arena_and_repoe_ids() {
     // UNVERIFIED: ids from RePoE world_areas.json 0.5.5.10 (only the Citadels show a `_Quest` id there).
     let mut t = BossTracker::new(Bosses::from_json(DATA).unwrap());
-    feed(
-        &mut t,
-        &[
-            generated("20:00:00", 79, "MapUberBoss_Divinity_Quest"),
-            generated("20:10:00", 79, "MapUberBoss_Delirium"),
-        ],
-    );
+    feed(&mut t, &[generated("20:00:00", 79, "MapUberBoss_Divinity_Quest"), generated("20:10:00", 79, "MapUberBoss_Delirium")]);
     let st = t.state();
     assert_eq!(st.history[0].boss, "The Arbiter of Divinity");
     assert_eq!(st.history[0].area_id, "MapUberBoss_Divinity");
@@ -168,7 +144,8 @@ fn restart_inside_the_arena_is_not_a_new_attempt() {
     let area = data.pinnacles.iter().find(|p| !p.area_id.is_empty()).unwrap().area_id.clone();
     let mut t = eh2_bosses::BossTracker::new(data);
     let ev = |pid: u32, time: &str| {
-        eh2_core::parse_line(&format!("2026/05/19 {time} 1 2 [DEBUG Client {pid}] Generating level 80 area \"{area}\" with seed 7")).unwrap()
+        eh2_core::parse_line(&format!("2026/05/19 {time} 1 2 [DEBUG Client {pid}] Generating level 80 area \"{area}\" with seed 7"))
+            .unwrap()
     };
     t.on_event(&ev(1, "10:00:00"));
     t.on_event(&ev(2, "20:00:00"));

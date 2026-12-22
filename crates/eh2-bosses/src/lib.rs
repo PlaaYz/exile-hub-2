@@ -31,7 +31,6 @@ pub struct Pinnacle {
     pub sources: Vec<String>,
 }
 
-
 #[derive(Debug)]
 pub enum BossError {
     Json(serde_json::Error),
@@ -53,12 +52,7 @@ impl std::error::Error for BossError {}
 impl Bosses {
     pub fn from_json(text: &str) -> Result<Bosses, BossError> {
         let bosses: Bosses = serde_json::from_str(text).map_err(BossError::Json)?;
-        let mut ids: Vec<&str> = bosses
-            .pinnacles
-            .iter()
-            .map(|p| p.area_id.as_str())
-            .filter(|id| !id.is_empty())
-            .collect();
+        let mut ids: Vec<&str> = bosses.pinnacles.iter().map(|p| p.area_id.as_str()).filter(|id| !id.is_empty()).collect();
         ids.sort_unstable();
         if let Some(w) = ids.windows(2).find(|w| w[0] == w[1]) {
             return Err(BossError::DuplicateAreaId(w[0].to_string()));
@@ -118,24 +112,11 @@ const HISTORY_MAX: usize = 100;
 
 impl BossTracker {
     pub fn new(bosses: Bosses) -> Self {
-        Self {
-            bosses,
-            current: None,
-            history: Vec::new(),
-            in_arena: false,
-            seed: 0,
-            pid: 0,
-            last_seen: 0,
-            offline: 0,
-            resume: false,
-        }
+        Self { bosses, current: None, history: Vec::new(), in_arena: false, seed: 0, pid: 0, last_seen: 0, offline: 0, resume: false }
     }
 
     pub fn state(&self) -> BossState {
-        BossState {
-            current: self.current.clone(),
-            history: self.history.clone(),
-        }
+        BossState { current: self.current.clone(), history: self.history.clone() }
     }
 
     /// Extends the open session up to `now` while the player is in the arena.
@@ -173,20 +154,10 @@ impl Module for BossTracker {
         self.last_seen = now.seconds();
         self.touch(now);
         match &record.event {
-            GameEvent::AreaGenerated {
-                level,
-                area_id,
-                area_kind,
-                seed,
-            } => {
+            GameEvent::AreaGenerated { level, area_id, area_kind, seed } => {
                 // `_Quest` arenas (campaign version) are the same fight.
                 let area_id = area_id.strip_suffix("_Quest").unwrap_or(area_id);
-                let boss = self
-                    .bosses
-                    .pinnacles
-                    .iter()
-                    .find(|p| !p.area_id.is_empty() && p.area_id == area_id)
-                    .map(|p| p.name.clone());
+                let boss = self.bosses.pinnacles.iter().find(|p| !p.area_id.is_empty() && p.area_id == area_id).map(|p| p.name.clone());
                 self.in_arena = boss.is_some();
                 let same = self.seed == *seed && self.current.as_ref().is_some_and(|s| s.area_id == area_id);
                 match boss {

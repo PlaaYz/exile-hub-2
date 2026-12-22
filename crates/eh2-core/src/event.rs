@@ -43,16 +43,35 @@ pub enum WhisperDirection {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum GameEvent {
-    AreaGenerated { level: u32, area_id: String, seed: u64, area_kind: AreaKind },
+    AreaGenerated {
+        level: u32,
+        area_id: String,
+        seed: u64,
+        area_kind: AreaKind,
+    },
     /// Display name of the area, from `[SCENE] Set Source [...]` (PoE 2 has no "You have entered").
-    AreaEntered { name: String },
-    InstanceConnecting { address: String },
+    AreaEntered {
+        name: String,
+    },
+    InstanceConnecting {
+        address: String,
+    },
     /// `class` is the ascendancy once the character has one ("Stormweaver").
-    LevelUp { character: String, class: String, level: u32 },
+    LevelUp {
+        character: String,
+        class: String,
+        level: u32,
+    },
     /// Any character in the area, not only the player's.
-    Death { character: String },
+    Death {
+        character: String,
+    },
     /// `from` is the other player: the sender for `From`, the recipient for `To`.
-    Whisper { direction: WhisperDirection, from: String, message: String },
+    Whisper {
+        direction: WhisperDirection,
+        from: String,
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -120,12 +139,7 @@ mod tests {
 
     #[test]
     fn json_uses_kind_tag() {
-        let e = GameEvent::AreaGenerated {
-            level: 1,
-            area_id: "G1_1".into(),
-            seed: 7,
-            area_kind: AreaKind::Campaign { act: 1 },
-        };
+        let e = GameEvent::AreaGenerated { level: 1, area_id: "G1_1".into(), seed: 7, area_kind: AreaKind::Campaign { act: 1 } };
         assert_eq!(
             serde_json::to_string(&e).unwrap(),
             r#"{"kind":"area_generated","level":1,"area_id":"G1_1","seed":7,"area_kind":{"kind":"campaign","act":1}}"#

@@ -71,10 +71,7 @@ impl LogTailer {
         let read = f.take(size - self.pos).read_to_end(&mut self.pending)?;
         self.pos += read as u64;
         let Some(nl) = self.pending.iter().rposition(|&b| b == b'\n') else { return Ok(Vec::new()) };
-        let lines = String::from_utf8_lossy(&self.pending[..nl])
-            .split('\n')
-            .map(|l| l.trim_end_matches('\r').to_owned())
-            .collect();
+        let lines = String::from_utf8_lossy(&self.pending[..nl]).split('\n').map(|l| l.trim_end_matches('\r').to_owned()).collect();
         self.pending.drain(..=nl);
         Ok(lines)
     }

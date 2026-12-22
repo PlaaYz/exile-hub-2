@@ -64,7 +64,11 @@ fn start_log(app: &AppHandle) {
     let mut campaign = CampaignTracker::new(st.data.route.clone());
     let mut endgame = eh2_endgame::MapTracker::new(st.data.endgame.clone());
     let mut bosses = BossTracker::new(st.data.bosses.clone());
-    let publish = move |app: &AppHandle, states: &mut serde_json::Map<String, Value>, c: &CampaignTracker, e: &eh2_endgame::MapTracker, b: &BossTracker| {
+    let publish = move |app: &AppHandle,
+                        states: &mut serde_json::Map<String, Value>,
+                        c: &CampaignTracker,
+                        e: &eh2_endgame::MapTracker,
+                        b: &BossTracker| {
         for (id, state) in [("campaign", json!(c.state())), ("endgame", json!(e.state())), ("bosses", json!(b.state()))] {
             if states.get(id) != Some(&state) {
                 let _ = app.emit(&format!("{id}://state"), &state);
@@ -336,7 +340,16 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![snapshot, save_settings, import_build, install_update, update_data, bug_report, read_waystone, clipboard_text])
+        .invoke_handler(tauri::generate_handler![
+            snapshot,
+            save_settings,
+            import_build,
+            install_update,
+            update_data,
+            bug_report,
+            read_waystone,
+            clipboard_text
+        ])
         .run(tauri::generate_context!());
     if let Err(e) = result {
         error_log(&format!("Exile Hub 2 não abriu: {e}"));

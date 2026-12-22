@@ -58,7 +58,7 @@ fn map_session_survives_portal_back_and_closes_on_next_map() {
             generated("20:01:00", 78, "MapBurialBog", 111),
             scene("20:01:02", "Burial Bog"),
             death("20:03:00"),
-            generated("20:04:00", 65, "HideoutFelled", 1), // portal out
+            generated("20:04:00", 65, "HideoutFelled", 1),  // portal out
             generated("20:05:00", 78, "MapBurialBog", 111), // same instance: same session
             death("20:06:00"),
             generated("20:09:00", 65, "HideoutFelled", 1),
@@ -157,7 +157,8 @@ fn clock_going_back_never_gives_negative_duration() {
 
 #[test]
 fn verified_defaults_to_false() {
-    let d = EndgameData::from_json(r#"{"game_version":"x","tiers":[{"tier":1,"area_level":65}],"maps":[{"id":"MapA","name":"A"}]}"#).unwrap();
+    let d =
+        EndgameData::from_json(r#"{"game_version":"x","tiers":[{"tier":1,"area_level":65}],"maps":[{"id":"MapA","name":"A"}]}"#).unwrap();
     assert!(!d.tiers[0].verified && !d.maps[0].verified);
 }
 
@@ -207,7 +208,10 @@ fn game_restart_is_not_map_time_and_history_is_capped() {
     let data = eh2_endgame::EndgameData::from_json(include_str!("../../../data/endgame.json")).unwrap();
     let mut t = eh2_endgame::MapTracker::new(data);
     let ev = |pid: u32, hour: u8, area: &str, seed: u32| {
-        eh2_core::parse_line(&format!("2026/05/19 {hour:02}:00:00 1 2 [DEBUG Client {pid}] Generating level 79 area \"{area}\" with seed {seed}")).unwrap()
+        eh2_core::parse_line(&format!(
+            "2026/05/19 {hour:02}:00:00 1 2 [DEBUG Client {pid}] Generating level 79 area \"{area}\" with seed {seed}"
+        ))
+        .unwrap()
     };
     t.on_event(&ev(1, 10, "MapWoodland", 1));
     t.on_event(&ev(2, 20, "G_Endgame_Town", 1));
@@ -224,7 +228,8 @@ fn reentering_after_a_restart_skips_the_closed_time() {
     let data = eh2_endgame::EndgameData::from_json(include_str!("../../../data/endgame.json")).unwrap();
     let mut t = eh2_endgame::MapTracker::new(data);
     let ev = |pid: u32, time: &str, area: &str| {
-        eh2_core::parse_line(&format!("2026/05/19 {time} 1 2 [DEBUG Client {pid}] Generating level 79 area \"{area}\" with seed 7")).unwrap()
+        eh2_core::parse_line(&format!("2026/05/19 {time} 1 2 [DEBUG Client {pid}] Generating level 79 area \"{area}\" with seed 7"))
+            .unwrap()
     };
     t.on_event(&ev(1, "10:00:00", "MapWoodland"));
     t.on_event(&ev(1, "10:05:00", "G_Endgame_Town"));

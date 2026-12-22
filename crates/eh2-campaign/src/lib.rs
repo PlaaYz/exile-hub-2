@@ -53,11 +53,7 @@ impl std::error::Error for CampaignError {}
 impl Route {
     pub fn from_json(text: &str) -> Result<Route, CampaignError> {
         let route: Route = serde_json::from_str(text).map_err(CampaignError::Json)?;
-        let mut ids: Vec<&str> = route
-            .zones()
-            .map(|(_, z)| z.area_id.as_str())
-            .filter(|id| !id.is_empty())
-            .collect();
+        let mut ids: Vec<&str> = route.zones().map(|(_, z)| z.area_id.as_str()).filter(|id| !id.is_empty()).collect();
         ids.sort_unstable();
         if let Some(w) = ids.windows(2).find(|w| w[0] == w[1]) {
             return Err(CampaignError::DuplicateAreaId(w[0].to_string()));
@@ -67,9 +63,7 @@ impl Route {
 
     /// Every zone in route order, with its act number.
     fn zones(&self) -> impl Iterator<Item = (u8, &Zone)> {
-        self.acts
-            .iter()
-            .flat_map(|a| a.zones.iter().map(move |z| (a.act, z)))
+        self.acts.iter().flat_map(|a| a.zones.iter().map(move |z| (a.act, z)))
     }
 }
 
@@ -97,13 +91,7 @@ pub struct CampaignTracker {
 
 impl CampaignTracker {
     pub fn new(route: Route) -> Self {
-        Self {
-            route,
-            current: None,
-            character_level: None,
-            area_level: None,
-            awaiting_name: false,
-        }
+        Self { route, current: None, character_level: None, area_level: None, awaiting_name: false }
     }
 
     pub fn state(&self) -> CampaignState {
@@ -115,10 +103,7 @@ impl CampaignTracker {
             next_zone: self.current.and_then(|i| at(i + 1)).map(|(_, z)| z.clone()),
             character_level: self.character_level,
             area_level: self.area_level,
-            level_gap: self
-                .character_level
-                .zip(self.area_level)
-                .map(|(c, a)| i64::from(c) - i64::from(a)),
+            level_gap: self.character_level.zip(self.area_level).map(|(c, a)| i64::from(c) - i64::from(a)),
         }
     }
 
@@ -126,9 +111,7 @@ impl CampaignTracker {
         // Search forward from the current zone first, so a name used twice resolves to the next occurrence.
         let start = self.current.map_or(0, |i| i + 1);
         let n = self.route.zones().count();
-        (0..n)
-            .map(|k| (start + k) % n)
-            .find(|&i| self.route.zones().nth(i).is_some_and(|(_, z)| pred(z)))
+        (0..n).map(|k| (start + k) % n).find(|&i| self.route.zones().nth(i).is_some_and(|(_, z)| pred(z)))
     }
 }
 
@@ -139,12 +122,7 @@ impl Module for CampaignTracker {
 
     fn on_event(&mut self, record: &LogRecord) {
         match &record.event {
-            GameEvent::AreaGenerated {
-                level,
-                area_id,
-                area_kind,
-                ..
-            } => {
+            GameEvent::AreaGenerated { level, area_id, area_kind, .. } => {
                 if matches!(area_kind, AreaKind::Town | AreaKind::Hideout) {
                     self.awaiting_name = false;
                     return;
@@ -156,9 +134,7 @@ impl Module for CampaignTracker {
                         self.awaiting_name = false;
                     }
                     // League areas (Sanctum shows the scene "Trial of the Sekhemas") must not be matched by name.
-                    None => {
-                        self.awaiting_name = matches!(area_kind, AreaKind::Campaign { .. })
-                    }
+                    None => self.awaiting_name = matches!(area_kind, AreaKind::Campaign { .. }),
                 }
             }
             GameEvent::AreaEntered { name } if self.awaiting_name => {

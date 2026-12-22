@@ -2,7 +2,7 @@
 //!   cargo run -p eh2-core --example tail                 follow the log live
 //!   cargo run -p eh2-core --example tail -- --replay     whole file once, then exit
 //!   ... -- [--replay] <game folder or Client.txt>
-use eh2_core::{paths, LogTailer, DEFAULT_TICK};
+use eh2_core::{DEFAULT_TICK, LogTailer, paths};
 use std::path::PathBuf;
 
 fn main() -> std::io::Result<()> {
