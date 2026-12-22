@@ -215,8 +215,8 @@ impl Store {
     }
 
     pub fn profile_view(&mut self) -> serde_json::Value {
-        let names = self.names();
-        serde_json::json!({ "profile": self.profile(), "characters": names, "waystones": self.waystones, "unknown_areas": self.unknown_areas })
+        let (names, archived) = (self.names(), self.listed(true));
+        serde_json::json!({ "profile": self.profile(), "characters": names, "archived": archived, "waystones": self.waystones, "unknown_areas": self.unknown_areas })
     }
 
     /// `true` se a área ainda não estava na lista.
@@ -340,6 +340,7 @@ pub fn read_json<T: DeserializeOwned + Default>(path: &Path) -> Result<T, String
         return Ok(v);
     }
     std::fs::copy(path, path.with_extension("corrompido")).map_err(|e| format!("Não deu para ler nem copiar {}: {e}", path.display()))?;
+    crate::log_error(&format!("Arquivo ilegível guardado como {}; o app começou outro.", path.with_extension("corrompido").display()));
     Ok(T::default())
 }
 
@@ -385,6 +386,19 @@ impl BuildList {
         };
         self.last = Some(id);
         id
+    }
+
+    /// Soma as de outra lista; devolve quantas eram novas. As marcações das repetidas se juntam.
+    pub fn merge(&mut self, other: BuildList) -> usize {
+        let (before, last) = (self.builds.len(), self.last);
+        for b in other.builds {
+            let id = self.add(b.name, b.xml);
+            if let Some(mine) = self.builds.iter_mut().find(|x| x.id == id) {
+                mine.done_gems.extend(b.done_gems);
+            }
+        }
+        self.last = last;
+        self.builds.len() - before
     }
 
     pub fn remove(&mut self, id: u64) {
@@ -530,7 +544,7 @@ mod tests {
         }
         let old = store.archive("2026-05-19").unwrap();
         assert_eq!(store.names(), ["Exile"]);
-        assert_eq!(store.listed(true), [old.clone()]);
+        assert_eq!(store.listed(true), std::slice::from_ref(&old));
         assert!(store.rewind().is_err());
         let mut fresh = reopen(&data, store.switch("Exile"), "a", &lines);
         run(&mut fresh, &lines, "Exile");
@@ -624,6 +638,18 @@ mod tests {
         assert!(read_json::<Store>(&file).unwrap().characters.is_empty());
         assert_eq!(std::fs::read(dir.join("history.corrompido")).unwrap(), [0xff, 0xfe]);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn merged_builds_keep_marks_from_both() {
+        let mut mine = BuildList::default();
+        mine.add("a".into(), "<a/>".into());
+        mine.builds[0].done_gems.insert("0-0".into());
+        let mut other = mine.clone();
+        other.builds[0].done_gems.insert("0-1".into());
+        other.add("b".into(), "<b/>".into());
+        assert_eq!(mine.merge(other), 1);
+        assert_eq!(mine.builds[0].done_gems.len(), 2);
     }
 
     #[test]

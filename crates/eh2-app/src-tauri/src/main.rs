@@ -103,6 +103,8 @@ fn main() {
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(dir.join("data"))?;
+            // antes de ler os arquivos: o aviso de arquivo ilegível vai para o log
+            let _ = APP_DIR.set(dir.clone());
             let data = logic::load_all(&dir.join("data"))?;
             let settings = Settings::load(&dir.join("settings.json"));
             let history = store::read_json(&dir.join("history.json"));
@@ -135,7 +137,6 @@ fn main() {
                 Ok(()) => TRAY_OK.store(true, Ordering::Relaxed),
                 Err(e) => error_log(&format!("Exile Hub 2 sem ícone na bandeja: {e}")),
             }
-            let _ = APP_DIR.set(app.state::<AppState>().dir.clone());
             if let Err(e) = apply_window_settings(app.handle()) {
                 log_error(&e);
             }
@@ -154,6 +155,15 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            marks::build_code,
+            diagnostics::clear_errors,
+            diagnostics::check_update_now,
+            backup::export_history,
+            backup::import_history,
+            backup::export_build,
+            backup::archive_character,
+            backup::reprocess,
+            backup::export_diagnostics,
             marks::profile,
             marks::toggle_mark,
             marks::set_character_build,

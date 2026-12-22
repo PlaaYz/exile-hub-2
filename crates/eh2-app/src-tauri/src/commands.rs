@@ -19,10 +19,9 @@ pub(crate) fn snapshot(st: State<'_, AppState>) -> Value {
 }
 
 #[tauri::command]
-pub(crate) fn save_settings(app: AppHandle, st: State<'_, AppState>, settings: Settings) -> Result<(), String> {
+pub(crate) fn save_settings(app: AppHandle, st: State<'_, AppState>, settings: Settings) -> Result<Option<String>, String> {
     let old = lock(&st.settings).clone();
-    let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-    std::fs::write(st.dir.join("settings.json"), text).map_err(|e| format!("Não deu para salvar as configurações: {e}"))?;
+    store::write_json(&st.dir.join("settings.json"), &settings)?;
     let restart = settings.log_path != old.log_path || settings.character != old.character;
     *lock(&st.settings) = settings;
     let window = apply_window_settings(&app);
@@ -30,7 +29,9 @@ pub(crate) fn save_settings(app: AppHandle, st: State<'_, AppState>, settings: S
     if restart || lock(&st.log_path).is_none() {
         start_log(&app);
     }
-    window
+    let _ = app.emit("settings://state", lock(&st.settings).clone());
+    // o arquivo já foi gravado: falha no atalho é aviso, não erro
+    Ok(window.err())
 }
 
 /// Código do PoB, XML ou link de um site conhecido (o app baixa só esses). A build fica guardada.
@@ -61,8 +62,10 @@ pub(crate) async fn import_build(app: AppHandle, text: String) -> Result<Value, 
     let mut next = list.clone();
     let id = next.add(name, xml);
     save_builds(&st, &next)?;
+    // reimportar uma build guardada mantém o que já estava marcado
+    let done = next.builds.iter().find(|b| b.id == id).map(|b| b.done_gems.clone()).unwrap_or_default();
     *list = next;
-    Ok(build_view(id, &build, &Default::default()))
+    Ok(build_view(id, &build, &done))
 }
 
 /// A build com o cabeçalho de cada item já separado.
@@ -102,11 +105,13 @@ pub(crate) fn remove_build(app: AppHandle, st: State<'_, AppState>, id: u64) -> 
     next.remove(id);
     save_builds(&st, &next)?;
     *list = next;
+    drop(list);
     // nenhum personagem continua apontando para a build removida
     {
         let mut history = lock(&st.history);
         history.profiles.values_mut().filter(|p| p.build == Some(id)).for_each(|p| p.build = None);
-        save_history(&st, &history);
+        // a build já saiu; se isto falhar, fica registrado e a tela ignora o apontamento vazio
+        let _ = save_history(&st, &history);
     }
     emit_profile(&app);
     Ok(())
@@ -134,7 +139,8 @@ pub(crate) fn read_waystone(app: AppHandle, st: State<'_, AppState>, text: Strin
     {
         let mut history = lock(&st.history);
         history.add_waystone(&text);
-        save_history(&st, &history);
+        // a leitura vale mesmo que a lista não seja gravada
+        let _ = save_history(&st, &history);
     }
     emit_profile(&app);
     Ok(json!({ "area_level": st.data.endgame.area_level(w.tier), "waystone": w }))

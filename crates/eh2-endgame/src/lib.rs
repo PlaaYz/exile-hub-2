@@ -245,7 +245,7 @@ fn by_map(history: &[MapSession]) -> Vec<MapRow> {
     let mut rows: Vec<MapRow> = groups
         .into_values()
         .map(|g| MapRow {
-            name: g[0].name.clone().unwrap_or_else(|| g[0].area_id.clone()),
+            name: g.iter().rev().find_map(|m| m.name.clone()).unwrap_or_else(|| g[0].area_id.clone()),
             tier: g.last().and_then(|m| m.tier),
             runs: g.len(),
             avg_secs: g.iter().map(|m| m.duration_secs).sum::<i64>() / g.len() as i64,

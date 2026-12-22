@@ -212,6 +212,9 @@ pub fn utc(secs: u64) -> String {
 const LOG_MAX: usize = 128 * 1024;
 
 pub fn append_log(path: &Path, line: &str) {
+    // thread do log, atualização e bandeja podem falhar juntas
+    static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one_at_a_time = WRITING.lock().unwrap_or_else(|e| e.into_inner());
     let mut text = std::fs::read_to_string(path).unwrap_or_default();
     text += line;
     text.push('\n');

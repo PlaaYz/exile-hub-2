@@ -1,4 +1,4 @@
-//! Diagnóstico do log e da pasta de dados.
+//! Diagnóstico do log, pasta de dados e checagem de atualização.
 use crate::*;
 
 #[tauri::command]
@@ -13,4 +13,20 @@ pub(crate) fn diagnostics(st: State<'_, AppState>) -> Value {
     let errors = std::fs::read_to_string(st.dir.join(ERROR_LOG)).unwrap_or_default();
     let errors: Vec<&str> = errors.lines().rev().take(5).collect();
     json!({ "size": size, "count": seen.0, "last": seen.1, "unknown": *lock(&st.unknown), "errors": errors })
+}
+
+#[tauri::command]
+pub(crate) fn clear_errors(st: State<'_, AppState>) -> Result<(), String> {
+    match std::fs::remove_file(st.dir.join(ERROR_LOG)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("Não deu para limpar: {e}")),
+        _ => Ok(()),
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn check_update_now(app: AppHandle) -> Result<String, String> {
+    Ok(match check_app_update(app).await? {
+        Some(version) => format!("Versão {version} disponível."),
+        None => "Você está na versão mais nova publicada.".into(),
+    })
 }

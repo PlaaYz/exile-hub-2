@@ -5,10 +5,11 @@ use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
 };
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_window_state::StateFlags;
 
 const HOTKEY: &str = "CommandOrControl+Shift+H";
+const MINI_HOTKEY: &str = "CommandOrControl+Shift+M";
 const TRAY_ID: &str = "main";
 
 // ---------- janela e bandeja ----------
@@ -46,14 +47,7 @@ pub(crate) fn tray(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, e| match e.id().as_ref() {
             "open" => show_window(app),
             "quit" => app.exit(0),
-            "mini" => {
-                let app = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Err(e) = toggle_mini(app).await {
-                        log_error(&e);
-                    }
-                });
-            }
+            "mini" => spawn_toggle_mini(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, e| {
@@ -96,9 +90,12 @@ pub(crate) async fn toggle_mini(app: AppHandle) -> Result<(), String> {
 
 pub(crate) fn shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri_plugin_global_shortcut::Builder::new()
-        .with_handler(|app, _, event| {
+        .with_handler(|app, shortcut, event| {
             if event.state() != ShortcutState::Pressed {
                 return;
+            }
+            if MINI_HOTKEY.parse::<Shortcut>().is_ok_and(|m| m == *shortcut) {
+                return spawn_toggle_mini(app);
             }
             match app.get_webview_window("main") {
                 Some(w) if w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) => {
@@ -116,8 +113,23 @@ pub(crate) fn apply_window_settings(app: &AppHandle) -> Result<(), String> {
     set_on_top(app, settings.on_top);
     let keys = app.global_shortcut();
     let _ = keys.unregister_all();
-    if settings.hotkey {
-        keys.register(HOTKEY).map_err(|e| format!("Salvo, mas o atalho Ctrl+Shift+H não pôde ser registrado: {e}"))?;
+    if !settings.hotkey {
+        return Ok(());
     }
-    Ok(())
+    // um atalho ocupado não impede o outro
+    let failed: Vec<String> = [(HOTKEY, "Ctrl+Shift+H"), (MINI_HOTKEY, "Ctrl+Shift+M")]
+        .into_iter()
+        .filter_map(|(keys_text, label)| keys.register(keys_text).err().map(|e| format!("{label} ({e})")))
+        .collect();
+    if failed.is_empty() { Ok(()) } else { Err(format!("Salvo, mas não deu para registrar o atalho {}.", failed.join(" e "))) }
+}
+
+/// Criar janela na thread principal trava no Windows: sempre por fora dela.
+fn spawn_toggle_mini(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = toggle_mini(app).await {
+            log_error(&e);
+        }
+    });
 }

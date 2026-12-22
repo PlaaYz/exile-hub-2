@@ -56,6 +56,22 @@ pub fn decode_code(code: &str) -> Result<String, BuildError> {
     String::from_utf8(out).map_err(|_| BuildError::Utf8)
 }
 
+/// XML -> export code, as PoB writes it (url-safe base64 of zlib).
+pub fn encode_code(xml: &str) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut zip = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+    // writing into a Vec does not fail
+    let bytes = std::io::Write::write_all(&mut zip, xml.as_bytes()).and_then(|()| zip.finish()).unwrap_or_default();
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = chunk.iter().enumerate().fold(0u32, |n, (i, &b)| n | u32::from(b) << (16 - 8 * i));
+        for i in 0..4 {
+            out.push(if i <= chunk.len() { ALPHABET[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    out
+}
+
 fn base64_decode(s: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(s.len() * 3 / 4);
     let (mut acc, mut bits) = (0u32, 0u32);
@@ -369,5 +385,15 @@ mod tests {
         assert_eq!(clipboard_text("Rarity: UNIQUE\nX\nY").as_deref(), Some("Rarity: Unique\nX\nY"));
         assert_eq!(clipboard_text("nope"), None);
         assert_eq!(clipboard_text("Rarity: RARE\nonly name"), None);
+    }
+}
+
+#[cfg(test)]
+mod encode_tests {
+    #[test]
+    fn code_round_trip() {
+        for xml in ["<a/>", "<ab/>", "<abc/>", "<PathOfBuilding2>ção</PathOfBuilding2>"] {
+            assert_eq!(super::decode_code(&super::encode_code(xml)).unwrap(), xml);
+        }
     }
 }

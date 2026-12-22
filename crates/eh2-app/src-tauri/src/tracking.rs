@@ -45,6 +45,8 @@ pub(crate) fn start_log(app: &AppHandle) {
         trackers.follow(tailer.file_id(), tailer.opened_len());
         // o primeiro lote é a releitura da sessão: não avisa zona nova por ele
         let mut replay = true;
+        // nomes vistos em level up: para sugerir o personagem, nunca para trocar sozinho
+        let mut names: std::collections::BTreeMap<String, u32> = Default::default();
         let mut pending_area: Option<String> = None;
         while !stop.load(Ordering::Relaxed) {
             // erro de leitura (arquivo ocupado, jogo ainda não instalado) é tentado de novo no próximo giro
@@ -59,7 +61,7 @@ pub(crate) fn start_log(app: &AppHandle) {
                 if stop.load(Ordering::Relaxed) {
                     break;
                 }
-                let zone_before = zone_name(&states);
+                let visited_before = visited(&states);
                 let mut parsed = false;
                 for (end, line) in &lines {
                     if line.contains(SESSION_MARK) {
@@ -76,6 +78,9 @@ pub(crate) fn start_log(app: &AppHandle) {
                         continue;
                     };
                     note_area(&app, &st, &rec.event, &mut pending_area);
+                    if let GameEvent::LevelUp { character, .. } = &rec.event {
+                        *names.entry(character.clone()).or_default() += 1;
+                    }
                     if !matches!(rec.event, GameEvent::Whisper { .. }) {
                         let mut seen = lock(&st.seen);
                         seen.0 += 1;
@@ -93,12 +98,17 @@ pub(crate) fn start_log(app: &AppHandle) {
                 if parsed {
                     keep(&st, &trackers);
                     publish(&app, &mut states, &trackers);
+                    let hint = json!(suggest(&names, &character));
+                    if states.get("hint") != Some(&hint) {
+                        let _ = app.emit("hint://state", &hint);
+                        states.insert("hint".into(), hint);
+                    }
                 }
-                let zone = zone_name(&states);
+                // só a primeira visita avisa
                 if !replay
-                    && zone != zone_before
+                    && visited(&states) > visited_before
                     && lock(&st.settings).notify
-                    && let Some(zone) = zone
+                    && let Some(zone) = zone_name(&states)
                 {
                     let _ = app.notification().builder().title("Exile Hub 2").body(zone).show();
                 }
@@ -112,6 +122,19 @@ pub(crate) fn start_log(app: &AppHandle) {
 fn zone_name(states: &serde_json::Map<String, Value>) -> Option<String> {
     let c = states.get("campaign")?;
     Some(format!("Ato {} — {}", c["act"], c["zone"]["name"].as_str()?))
+}
+
+fn visited(states: &serde_json::Map<String, Value>) -> u64 {
+    let acts = states.get("campaign").and_then(|c| c["acts"].as_array());
+    acts.map_or(0, |a| a.iter().filter_map(|x| x["visited"].as_u64()).sum())
+}
+
+/// O nome que mais subiu de nível (2 vezes ou mais), se o configurado não apareceu nenhuma.
+pub(crate) fn suggest(names: &std::collections::BTreeMap<String, u32>, me: &str) -> Option<String> {
+    if names.keys().any(|n| n.to_lowercase() == me.trim().to_lowercase()) {
+        return None;
+    }
+    names.iter().filter(|(_, n)| **n >= 2).max_by_key(|(_, n)| **n).map(|(name, _)| name.clone())
 }
 
 /// Guarda o modelo (números viram N) e quantas vezes apareceu.
@@ -206,15 +229,15 @@ pub(crate) fn change_store<T>(app: &AppHandle, change: impl FnOnce(&mut Store) -
 pub(crate) fn keep(st: &AppState, t: &Trackers) {
     let mut history = lock(&st.history);
     history.put(t.save());
-    save_history(st, &history);
+    // a falha já vai para o log de erros
+    let _ = save_history(st, &history);
 }
 
-pub(crate) fn save_history(st: &AppState, history: &Store) {
-    if st.history_writable
-        && let Err(e) = store::write_json(&st.dir.join("history.json"), history)
-    {
-        log_error(&format!("histórico: {e}"));
+pub(crate) fn save_history(st: &AppState, history: &Store) -> Result<(), String> {
+    if !st.history_writable {
+        return Err("Não deu para ler o histórico salvo; nada é gravado por cima dele.".into());
     }
+    store::write_json(&st.dir.join("history.json"), history).inspect_err(|e| log_error(&format!("histórico: {e}")))
 }
 
 /// Checklist, build e anotações do personagem atual.
@@ -222,4 +245,16 @@ pub(crate) fn emit_profile(app: &AppHandle) {
     let st = app.state::<AppState>();
     let view = lock(&st.history).profile_view();
     let _ = app.emit("profile://state", view);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn suggests_only_a_name_that_repeats_and_never_over_the_configured_one() {
+        let names: std::collections::BTreeMap<String, u32> = [("Exile".to_owned(), 3), ("Outro".to_owned(), 1)].into();
+        assert_eq!(super::suggest(&names, "").as_deref(), Some("Exile"));
+        assert_eq!(super::suggest(&names, "Terceiro").as_deref(), Some("Exile"));
+        assert_eq!(super::suggest(&names, "outro"), None);
+        assert_eq!(super::suggest(&Default::default(), ""), None);
+    }
 }

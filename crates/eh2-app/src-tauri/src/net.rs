@@ -39,23 +39,28 @@ pub(crate) fn ok_body(url: &str, status: u16, body: String) -> Result<String, St
 // ---------- atualização (app e dados) ----------
 
 /// Uma checagem ao abrir; erro de rede só vai para o log.
-pub(crate) async fn check_app_update(app: AppHandle) {
+pub(crate) async fn check_app_update(app: AppHandle) -> Result<Option<String>, String> {
     let found = match app.updater() {
         Ok(u) => u.check().await.map_err(|e| e.to_string()),
         Err(e) => Err(e.to_string()),
     };
+    let st = app.state::<AppState>();
     match found {
-        Ok(Some(u)) => {
+        Ok(found) => {
+            *lock(&st.update_error) = None;
+            let _ = app.emit("update://error", "");
+            let Some(u) = found else { return Ok(None) };
             let info = json!({ "version": u.version, "notes": u.body });
-            *lock(&app.state::<AppState>().update) = Some(info.clone());
+            *lock(&st.update) = Some(info.clone());
             let _ = app.emit("update://available", info);
+            Ok(Some(u.version))
         }
-        Ok(None) => {}
         Err(e) => {
             let text = format!("Não deu para checar atualização: {e}");
             log_error(&text);
-            *lock(&app.state::<AppState>().update_error) = Some(text.clone());
-            let _ = app.emit("update://error", text);
+            *lock(&st.update_error) = Some(text.clone());
+            let _ = app.emit("update://error", &text);
+            Err(text)
         }
     }
 }
