@@ -18,7 +18,7 @@ fn feed(t: &mut CampaignTracker, lines: &[&str]) {
 #[test]
 fn data_file_loads_and_log_confirmed_zones_have_ids() {
     let route = Route::from_json(ROUTE).unwrap();
-    assert_eq!(route.game_version, "poe2_production/tags/4.5.0b");
+    assert_eq!(route.game_version, "poe2_production/tags/1.0.0c");
     for z in route.acts.iter().flat_map(|a| &a.zones) {
         assert!(
             !z.verified || !z.area_id.is_empty(),
@@ -119,21 +119,17 @@ fn same_name_resolves_by_id() {
 
 #[test]
 fn zone_without_id_is_found_by_scene_name() {
-    // UNVERIFIED: real id and level of Jungle Ruins; confirm with a Client.txt that reaches it (replay of act 3).
-    let mut t = tracker();
+    let route = r#"{"game_version":"x","acts":[{"act":3,"name":"Ato 3","zones":[{"name":"Jungle Ruins","level":34}]}]}"#;
+    let mut t = CampaignTracker::new(Route::from_json(route).unwrap());
     feed(
         &mut t,
         &[
-            r#"2026/05/30 18:40:00 112132078 2caa233f [DEBUG Client 16064] Generating level 34 area "G3_2_1" with seed 1"#,
-            "2026/05/30 18:40:01 112133250 7fbd1225 [INFO Client 16064] [SCENE] Set Source [(null)]",
+            r#"2026/05/30 18:40:00 112132078 2caa233f [DEBUG Client 16064] Generating level 34 area "G3_3" with seed 1"#,
             "2026/05/30 18:40:01 112133265 7fbd1225 [INFO Client 16064] [SCENE] Set Source [Jungle Ruins]",
         ],
     );
     let s = t.state();
-    assert_eq!(
-        s.zone.map(|z| (z.name, z.verified)),
-        Some(("Jungle Ruins".into(), false))
-    );
+    assert_eq!(s.zone.map(|z| (z.name, z.verified)), Some(("Jungle Ruins".into(), false)));
     assert_eq!(s.area_level, Some(34));
 }
 

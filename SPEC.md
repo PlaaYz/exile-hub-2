@@ -168,6 +168,15 @@ Em aberto:
 
 Fonte de verdade: `cargo run -p eh2-core --example tail -- --replay` num PC com o jogo.
 
+### 1.0.0c (conferido em 21/12/2026 num log real)
+- Interlúdios (`P*`) saíram do jogo; atos 5 e 6 são `G5_*` e `G6_*`. Vale sobre o que as seções 5 e 7.1 dizem acima.
+- Cliente pt-BR: `chegou ao nível` / `chegou no nível`, painel `Ato N`. Linha de morte em pt-BR ainda não vista.
+- Whisper `@From` / `@To` confirmado (pendência 1 fechada; guilda não vista).
+- Cada `data/*.json` tem `revision`: a cópia local ou baixada só vale se não for mais velha que a embutida. Publicou dado novo, some 1.
+- Sem fonte para 1.0: passos dos atos 5 e 6, recompensas dos atos 1–4, pinnacles (`bosses.json` continua 4.5.0b).
+
+---
+
 ## 6. Fases
 
 | Fase | Entrega                                  | Agentes em paralelo |

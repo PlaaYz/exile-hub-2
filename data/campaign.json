@@ -1,6 +1,6 @@
 {
  "revision": 1,
- "game_version": "poe2_production/tags/4.5.0b",
+ "game_version": "poe2_production/tags/1.0.0c",
  "acts": [
   {
    "act": 1,
@@ -82,7 +82,7 @@
     {
      "area_id": "G1_8",
      "name": "Mausoleum of the Praetor",
-     "level": 8,
+     "level": 9,
      "steps": [
       "Pegar a parte da chave do Draven"
      ],
@@ -91,7 +91,7 @@
     {
      "area_id": "G1_9",
      "name": "Tomb of the Consort",
-     "level": 9,
+     "level": 8,
      "steps": [
       "Pegar a parte da chave da Asinia"
      ],
@@ -234,7 +234,7 @@
     {
      "area_id": "G2_5_2",
      "name": "The Bone Pits",
-     "level": 22,
+     "level": 25,
      "steps": [
       "Pegar a Sun Clan Relic das hienas",
       "Matar Iktab e Ekbab (Mastodon Tusks)"
@@ -244,7 +244,7 @@
     {
      "area_id": "G2_4_1",
      "name": "Keth",
-     "level": 23,
+     "level": 21,
      "steps": [
       "Pegar a Kabala Clan Relic das cobras",
       "Matar Kabala, Constrictor Queen (+2 pontos de passiva)"
@@ -254,7 +254,7 @@
     {
      "area_id": "G2_4_2",
      "name": "The Lost City",
-     "level": 24,
+     "level": 22,
      "steps": [
       "Opcional: Golden Tomb (gema de Spirit)"
      ],
@@ -263,7 +263,7 @@
     {
      "area_id": "G2_4_3",
      "name": "Buried Shrines",
-     "level": 25,
+     "level": 23,
      "steps": [
       "Opcional: Choose Offering (anel de resistência)"
      ],
@@ -272,7 +272,7 @@
     {
      "area_id": "G2_6",
      "name": "Valley of the Titans",
-     "level": 26,
+     "level": 24,
      "steps": [
       "Pegar o waypoint",
       "Achar os 3 Ancient Seals",
@@ -350,7 +350,7 @@
      "verified": true
     },
     {
-     "area_id": "",
+     "area_id": "G3_3",
      "name": "Jungle Ruins",
      "level": 34,
      "steps": [
@@ -358,28 +358,28 @@
       "Matar Mighty Silverfist (+2 pontos de passiva)",
       "Depois: pôr a Large Soul Core no Stone Altar para abrir a Matlan Waterways"
      ],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
+     "area_id": "G3_4",
      "name": "The Venom Crypts",
      "level": 35,
      "steps": [
       "Pegar o Orok Poison e escolher a bênção do Servi"
      ],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
+     "area_id": "G3_2_1",
      "name": "Infested Barrens",
      "level": 35,
      "steps": [
       "Pegar o waypoint"
      ],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
+     "area_id": "G3_5",
      "name": "Chimeral Wetlands",
      "level": 36,
      "steps": [
@@ -387,83 +387,97 @@
       "Matar Xyclucian, the Chimera (Inscribed Ultimatum)",
       "Usar o Inscribed Ultimatum no Trial of Chaos (2ª ascendência)"
      ],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
+     "area_id": "G3_6_1",
      "name": "Jiquani's Machinarium",
      "level": 37,
      "steps": [
       "Juntar as soul cores",
       "Matar Blackjaw, the Remnant (Flame Core, +10% de resistência a fogo)"
      ],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
+     "area_id": "G3_6_2",
      "name": "Jiquani's Sanctum",
      "level": 38,
      "steps": [
       "Pôr as soul cores médias",
       "Matar Zicoatl, Warden of the Core"
      ],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
+     "area_id": "G3_10_Airlock",
+     "name": "The Temple of Chaos",
+     "level": 38,
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G3_2_2",
      "name": "The Matlan Waterways",
      "level": 39,
      "steps": [
       "Chegar ao fim e energizar o Vaal Beacon"
      ],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
+     "area_id": "G3_10",
+     "name": "The Trial of Chaos",
+     "level": 38,
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G3_7",
      "name": "The Azak Bog",
      "level": 40,
      "steps": [
       "Pegar o waypoint",
       "Matar Ignagduk, the Bog Witch (+30 de Spirit e gema de Spirit)"
      ],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
+     "area_id": "G3_8",
      "name": "The Drowned City",
      "level": 40,
      "steps": [
       "Pegar os waypoints"
      ],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
+     "area_id": "G3_9",
      "name": "The Molten Vault",
      "level": 41,
      "steps": [
       "Matar Mektul, the Forgemaster (Reforging Bench e gema de habilidade)"
      ],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
+     "area_id": "G3_11",
      "name": "Apex of Filth",
      "level": 41,
      "steps": [
       "Pegar o waypoint",
       "Matar The Queen of Filth (Temple Door Idol)"
      ],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
+     "area_id": "G3_12",
      "name": "Temple of Kopec",
      "level": 42,
      "steps": [
       "Matar Ketzuli, High Priest of the Sun"
      ],
-     "verified": false
+     "verified": true
     },
     {
      "area_id": "G3_14",
@@ -473,16 +487,16 @@
       "Matar Viper Napuatzi",
       "Pegar o Sacrificial Heart dos Vaal Goliaths"
      ],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
+     "area_id": "G3_16",
      "name": "Aggorat",
      "level": 44,
      "steps": [
       "Pôr o Sacrificial Heart no altar (+2 pontos de passiva)"
      ],
-     "verified": false
+     "verified": true
     },
     {
      "area_id": "G3_17",
@@ -491,7 +505,7 @@
      "steps": [
       "Matar Doryani, Royal Thaumaturge (chefe do ato)"
      ],
-     "verified": false
+     "verified": true
     }
    ]
   },
@@ -502,100 +516,100 @@
     {
      "area_id": "G4_3_1",
      "name": "Whakapanu Island",
-     "level": 46,
+     "level": 49,
      "steps": [
       "Pegar o pedaço do Torn Map"
      ],
-     "verified": false
+     "verified": true
     },
     {
      "area_id": "G4_3_2",
      "name": "Singing Caverns",
-     "level": 47,
+     "level": 50,
      "steps": [
       "Pegar o waypoint",
       "Matar Diamora, Song of Death"
      ],
-     "verified": false
+     "verified": true
     },
     {
      "area_id": "G4_7",
      "name": "Shrike Island",
-     "level": 46,
+     "level": 51,
      "steps": [
       "Pegar o pedaço do Torn Map",
       "Matar Scourge of the Skies"
      ],
-     "verified": false
+     "verified": true
     },
     {
      "area_id": "G4_5_1",
      "name": "Abandoned Prison",
-     "level": 46,
+     "level": 50,
      "steps": [
       "Pegar o waypoint",
       "Pegar a Chapel Key e matar Forael"
      ],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
+     "area_id": "G4_5_2",
      "name": "Solitary Confinement",
-     "level": 47,
+     "level": 51,
      "steps": [
       "Matar The Prisoner"
      ],
-     "verified": false
+     "verified": true
     },
     {
      "area_id": "G4_1_1",
      "name": "Isle of Kin",
-     "level": 46,
+     "level": 47,
      "steps": [
       "Pegar o pedaço do Torn Map",
       "Matar Mimok"
      ],
-     "verified": false
+     "verified": true
     },
     {
      "area_id": "G4_1_2",
      "name": "Volcanic Warrens",
-     "level": 47,
+     "level": 48,
      "steps": [
       "Pegar o waypoint",
       "Matar Krutog, Lord of Kin"
      ],
-     "verified": false
+     "verified": true
     },
     {
      "area_id": "G4_4_1",
      "name": "Eye of Hinekora",
-     "level": 46,
+     "level": 48,
      "steps": [
       "Pegar o waypoint",
       "Libertar o Matiki",
       "Falar com Navali no Silent Hall (+5% de mana máxima)"
      ],
-     "verified": false
+     "verified": true
     },
     {
      "area_id": "G4_4_2",
      "name": "Halls of the Dead",
-     "level": 47,
+     "level": 49,
      "steps": [
       "Fazer os 3 testes e escolher a tatuagem",
       "Matar Yama the White"
      ],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
+     "area_id": "G4_4_3",
      "name": "Trial of the Ancestors",
      "level": 51,
      "steps": [
       "Falar com Navali e Hinekora (+2 pontos de passiva)"
      ],
-     "verified": false
+     "verified": true
     },
     {
      "area_id": "G4_2_1",
@@ -605,7 +619,7 @@
       "Pegar o waypoint",
       "Pegar o pedaço do Torn Map"
      ],
-     "verified": false
+     "verified": true
     },
     {
      "area_id": "G4_2_2",
@@ -616,7 +630,14 @@
       "Matar Omniphobia, Fear Manifest",
       "Na cidade, falar com Tujen (+2 pontos de passiva)"
      ],
-     "verified": false
+     "verified": true
+    },
+    {
+     "area_id": "G4_8a",
+     "name": "Arastas",
+     "level": 52,
+     "steps": [],
+     "verified": true
     },
     {
      "area_id": "G4_13",
@@ -625,7 +646,7 @@
      "steps": [
       "Abre depois de entregar os 4 pedaços do Torn Map ao Makoru"
      ],
-     "verified": false
+     "verified": true
     },
     {
      "area_id": "G4_8b",
@@ -635,7 +656,7 @@
       "Pegar o waypoint",
       "Matar Torvian, Hand of the Saviour"
      ],
-     "verified": false
+     "verified": true
     },
     {
      "area_id": "G4_10",
@@ -644,197 +665,204 @@
      "steps": [
       "Matar Benedictus, First Herald of Utopia"
      ],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
+     "area_id": "G4_11_1b",
      "name": "Ngakanu",
      "level": 53,
      "steps": [],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
+     "area_id": "G4_11_2",
      "name": "Heart of the Tribe",
      "level": 53,
      "steps": [
       "Matar Tavakai, the Chieftain (chefe do ato)",
       "Falar com The Hooded One para liberar os interlúdios"
      ],
-     "verified": false
+     "verified": true
     }
    ]
   },
   {
    "act": 5,
-   "name": "Interlúdios",
+   "name": "Ato 5",
    "zones": [
     {
-     "area_id": "",
-     "name": "Ashen Forest",
+     "area_id": "G5_1",
+     "name": "Oriath Harbour",
      "level": 54,
-     "steps": [
-      "Ancient Monument (gema de habilidade)"
-     ],
-     "verified": false
+     "steps": [],
+     "verified": true
     },
     {
-     "area_id": "",
-     "name": "Kriar Village",
+     "area_id": "G5_2",
+     "name": "Slums of Theopolis",
      "level": 54,
-     "steps": [
-      "Matar Lythara, the Wayward Spear (+40 de Spirit e gema de Spirit)"
-     ],
-     "verified": false
+     "steps": [],
+     "verified": true
     },
     {
-     "area_id": "",
-     "name": "Glacial Tarn",
-     "level": 55,
-     "steps": [
-      "Matar Rakkar, the Frozen Talon"
-     ],
-     "verified": false
-    },
-    {
-     "area_id": "",
-     "name": "Howling Caves",
-     "level": 55,
-     "steps": [
-      "Matar The Abominable Yeti e levar as Icy Tusks à Hilda (+2 pontos de passiva)"
-     ],
-     "verified": false
-    },
-    {
-     "area_id": "",
-     "name": "Kriar Peaks",
-     "level": 56,
-     "steps": [
-      "Falar com Elder Madox (item único)"
-     ],
-     "verified": false
-    },
-    {
-     "area_id": "",
-     "name": "Etched Ravine",
-     "level": 56,
-     "steps": [
-      "Matar Stormgore, the Guardian"
-     ],
-     "verified": false
-    },
-    {
-     "area_id": "P3_7",
-     "name": "The Cuachic Vault",
-     "level": 56,
-     "steps": [
-      "Matar Zolin e Zelina"
-     ],
-     "verified": false
-    },
-    {
-     "area_id": "",
-     "name": "Scorched Farmlands",
-     "level": 54,
-     "steps": [
-      "Pegar o waypoint"
-     ],
-     "verified": false
-    },
-    {
-     "area_id": "",
-     "name": "Stones of Serle",
-     "level": 54,
-     "steps": [
-      "Ativar os 6 Runed Megaliths"
-     ],
-     "verified": false
-    },
-    {
-     "area_id": "",
-     "name": "The Blackwood",
+     "area_id": "G5_3_1",
+     "name": "The Cisterns",
      "level": 55,
      "steps": [],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
-     "name": "Holten",
+     "area_id": "G5_5",
+     "name": "Plaza of Patrons",
      "level": 55,
-     "steps": [
-      "Matar Sigbert e Godwin"
-     ],
-     "verified": false
+     "steps": [],
+     "verified": true
     },
     {
-     "area_id": "",
-     "name": "Wolvenhold",
-     "level": 56,
-     "steps": [
-      "Matar Oswin, the Dread Warden e pegar o Warden's Ledger (+2 pontos de passiva)"
-     ],
-     "verified": false
-    },
-    {
-     "area_id": "P1_6",
-     "name": "Holten Estate",
-     "level": 56,
-     "steps": [
-      "Matar Thane Wulfric e Lady Elswyth"
-     ],
-     "verified": false
-    },
-    {
-     "area_id": "",
-     "name": "The Khari Crossing",
-     "level": 54,
-     "steps": [
-      "Matar Akthi e Anundr e falar com o Risu (+2 pontos de passiva)"
-     ],
-     "verified": false
-    },
-    {
-     "area_id": "",
-     "name": "Pools of Khatal",
-     "level": 55,
-     "steps": [
-      "Pegar o waypoint"
-     ],
-     "verified": false
-    },
-    {
-     "area_id": "",
-     "name": "Sel Khari Sanctuary",
-     "level": 55,
-     "steps": [
-      "Matar Elzarah, the Cobra Lord"
-     ],
-     "verified": false
-    },
-    {
-     "area_id": "",
-     "name": "The Galai Gates",
+     "area_id": "G5_6",
+     "name": "The Grand Arena",
      "level": 56,
      "steps": [],
-     "verified": false
+     "verified": true
     },
     {
-     "area_id": "",
-     "name": "Qimah",
+     "area_id": "G5_7",
+     "name": "Eternal Pantheon",
      "level": 56,
-     "steps": [
-      "Escolher uma bênção no Orbala's Pillar"
-     ],
-     "verified": false
+     "steps": [],
+     "verified": true
     },
     {
-     "area_id": "P2_7",
-     "name": "Qimah Reservoir",
+     "area_id": "G5_8_1",
+     "name": "The Hallowed Tombs",
      "level": 56,
-     "steps": [
-      "Matar Azmadi, the Faridun Prince"
-     ],
-     "verified": false
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G5_9",
+     "name": "Gardens of Cecilia",
+     "level": 57,
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G5_10",
+     "name": "Fallen Estates",
+     "level": 57,
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G5_11",
+     "name": "Estate of the High Templar",
+     "level": 58,
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G5_12",
+     "name": "The Undercroft",
+     "level": 58,
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G5_13",
+     "name": "Cradle of the Nine",
+     "level": 59,
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G5_14",
+     "name": "The Procession Hall",
+     "level": 59,
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G5_15",
+     "name": "Noble Terraces",
+     "level": 60,
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G5_16",
+     "name": "Square of the Saviour",
+     "level": 60,
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G5_4",
+     "name": "Den of Pleasure",
+     "level": 59,
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G5_8_2",
+     "name": "Blighted Crypt",
+     "level": 58,
+     "steps": [],
+     "verified": true
+    }
+   ]
+  },
+  {
+   "act": 6,
+   "name": "Ato 6",
+   "zones": [
+    {
+     "area_id": "G6_1",
+     "name": "Corrupted Expanse",
+     "level": 61,
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G6_3",
+     "name": "Doryani's Dream",
+     "level": 61,
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G6_2",
+     "name": "Asala's Dream",
+     "level": 62,
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G6_4",
+     "name": "Tavakai's Dream",
+     "level": 63,
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G6_5",
+     "name": "Oriana's Dream",
+     "level": 63,
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G6_6_1",
+     "name": "Domain of the Beast",
+     "level": 64,
+     "steps": [],
+     "verified": true
+    },
+    {
+     "area_id": "G6_6_2",
+     "name": "Nexus of Nightmare",
+     "level": 64,
+     "steps": [],
+     "verified": true
     }
    ]
   }

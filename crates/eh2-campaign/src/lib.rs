@@ -1,4 +1,4 @@
-//! Campaign route: which zone of the acts and interludes the player is in, and what to do there (SPEC.md §7.1).
+//! Campaign route: which zone of the acts the player is in, and what to do there (SPEC.md §7.1).
 use eh2_core::{AreaKind, GameEvent, LogRecord, Module};
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -157,8 +157,7 @@ impl Module for CampaignTracker {
                     }
                     // League areas (Sanctum shows the scene "Trial of the Sekhemas") must not be matched by name.
                     None => {
-                        self.awaiting_name =
-                            matches!(area_kind, AreaKind::Campaign { .. }) || is_interlude(area_id)
+                        self.awaiting_name = matches!(area_kind, AreaKind::Campaign { .. })
                     }
                 }
             }
@@ -172,24 +171,5 @@ impl Module for CampaignTracker {
             GameEvent::LevelUp { level, .. } => self.character_level = Some(*level),
             _ => {}
         }
-    }
-}
-
-/// Interlude ids look like `P1_6` (poe2db); `AreaKind` classifies them as `Unknown`.
-fn is_interlude(area_id: &str) -> bool {
-    area_id
-        .strip_prefix('P')
-        .and_then(|r| r.split_once('_'))
-        .is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn interlude_ids() {
-        // UNVERIFIED: P<n>_<m> ids come from poe2db (P1_6, P2_7, P3_7); confirm with a Client.txt that reaches the interludes.
-        assert!(super::is_interlude("P1_6"));
-        assert!(!super::is_interlude("Sanctum_1_Foyer_1"));
-        assert!(!super::is_interlude("P_1"));
     }
 }

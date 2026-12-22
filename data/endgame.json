@@ -1,10 +1,10 @@
 {
  "revision": 1,
- "game_version": "0.5.5.10 (Runes of Aldur)",
+ "game_version": "poe2_production/tags/1.0.0c",
  "sources": {
   "tiers": "https://poe2db.tw/us/Waystones (nivel = 64 + tier)",
   "maps": "https://repoe-fork.github.io/poe2/world_areas.json (dados extraidos do jogo, 0.5.5.10); MapSavanna conferido tambem em https://poe2db.tw/us/Savannah",
-  "verified": "false = conferido so nas fontes acima, nunca visto num Client.txt; Citadels (MapUberBoss_*Citadel*) sao mapas, os outros MapUberBoss_* sao arenas do eh2-bosses"
+  "verified": "false = conferido so nas fontes acima, nunca visto num Client.txt; true = id e nome vistos num log 1.0.0c; Citadels (MapUberBoss_*Citadel*) sao mapas, os outros MapUberBoss_* sao arenas do eh2-bosses"
  },
  "tiers": [
   {
@@ -177,7 +177,7 @@
   {
    "id": "MapWoodland",
    "name": "Woodland",
-   "verified": false
+   "verified": true
   },
   {
    "id": "MapSump",
@@ -358,6 +358,26 @@
    "id": "MapUberBoss_StoneCitadel_Quest",
    "name": "Eastern Enigma Chamber",
    "verified": false
+  },
+  {
+   "id": "MapKingdomsEdge",
+   "name": "Deserted",
+   "verified": true
+  },
+  {
+   "id": "MapMezzanine",
+   "name": "Mezzanine",
+   "verified": true
+  },
+  {
+   "id": "MapPlantation",
+   "name": "Plantation",
+   "verified": true
+  },
+  {
+   "id": "MapSpring_",
+   "name": "Spring",
+   "verified": true
   }
  ]
 }

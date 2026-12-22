@@ -70,7 +70,7 @@ impl AreaKind {
         if area_id.contains("Hideout") {
             return Self::Hideout;
         }
-        // acts write "_town", interludes "_Town" (P1_Town in RePoE world_areas.json 0.5.5.10)
+        // acts write "_town"; the endgame hub is "G_Endgame_Town" (real 1.0.0c log)
         if area_id.to_ascii_lowercase().ends_with("_town") {
             return Self::Town;
         }
@@ -85,7 +85,7 @@ impl AreaKind {
         if area_id.starts_with("Map") {
             return Self::Map;
         }
-        // UNVERIFIED: interlude ids. League areas seen (Abyss_Hub, Sanctum_1_Foyer_1, IncursionHub) stay Unknown.
+        // League areas (Abyss_Hub, Conquerors_*, Sanctum_1_Foyer_1) stay Unknown.
         Self::Unknown
     }
 }
@@ -98,8 +98,8 @@ mod tests {
     fn classify_ids_seen_in_real_poe2_log() {
         assert_eq!(AreaKind::classify("G1_town"), AreaKind::Town);
         assert_eq!(AreaKind::classify("G2_town"), AreaKind::Town);
-        // UNVERIFIED: interlude town ids come from RePoE, not from a real log
-        assert_eq!(AreaKind::classify("P1_Town"), AreaKind::Town);
+        assert_eq!(AreaKind::classify("G_Endgame_Town"), AreaKind::Town);
+        assert_eq!(AreaKind::classify("MapSpring_"), AreaKind::Map);
         assert_eq!(AreaKind::classify("G1_1"), AreaKind::Campaign { act: 1 });
         assert_eq!(AreaKind::classify("G2_3a"), AreaKind::Campaign { act: 2 });
         assert_eq!(AreaKind::classify("G2_10_2"), AreaKind::Campaign { act: 2 });
