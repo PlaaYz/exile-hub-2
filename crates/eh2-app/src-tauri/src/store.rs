@@ -116,13 +116,18 @@ impl Trackers {
     }
 }
 
-/// Arquivo ausente = vazio. Arquivo corrompido vira `<nome>.corrompido` antes de começar do zero: nada se perde calado.
-pub fn read_json<T: DeserializeOwned + Default>(path: &Path) -> T {
-    let Ok(text) = std::fs::read_to_string(path) else { return T::default() };
-    serde_json::from_str(&text).unwrap_or_else(|_| {
-        let _ = std::fs::copy(path, path.with_extension("corrompido"));
-        T::default()
-    })
+/// Arquivo ausente = vazio. Ilegível ou corrompido: copia para `<nome>.corrompido` e começa do zero.
+/// `Err` = nem a cópia deu certo, e então o original não pode ser gravado por cima nesta sessão.
+pub fn read_json<T: DeserializeOwned + Default>(path: &Path) -> Result<T, String> {
+    let read = std::fs::read(path);
+    if matches!(&read, Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+        return Ok(T::default());
+    }
+    if let Some(v) = read.ok().and_then(|b| serde_json::from_slice(&b).ok()) {
+        return Ok(v);
+    }
+    std::fs::copy(path, path.with_extension("corrompido")).map_err(|e| format!("Não deu para ler nem copiar {}: {e}", path.display()))?;
+    Ok(T::default())
 }
 
 /// Grava num `.tmp` e renomeia: fechar no meio não deixa arquivo pela metade.
@@ -229,10 +234,14 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("history.json");
         std::fs::write(&file, "{ quebrado").unwrap();
-        assert!(read_json::<Store>(&file).characters.is_empty());
+        assert!(read_json::<Store>(&file).unwrap().characters.is_empty());
         assert_eq!(std::fs::read_to_string(dir.join("history.corrompido")).unwrap(), "{ quebrado");
         write_json(&file, &Store::default()).unwrap();
-        assert!(read_json::<Store>(&file).active.is_empty());
+        assert!(read_json::<Store>(&file).unwrap().active.is_empty());
+        // bytes que não são texto também são guardados antes de recomeçar
+        std::fs::write(&file, [0xff, 0xfe]).unwrap();
+        assert!(read_json::<Store>(&file).unwrap().characters.is_empty());
+        assert_eq!(std::fs::read(dir.join("history.corrompido")).unwrap(), [0xff, 0xfe]);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

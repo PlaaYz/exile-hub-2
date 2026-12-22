@@ -110,7 +110,7 @@ function renderBosses(s: BossState) {
   const t = s.summary;
   show($("bosses"),
     h("h2", "", "Chefes"),
-    h("p", "dica", "O log não diz se o chefe morreu: aqui só aparecem entradas, mortes suas e tempo."),
+    h("p", "dica", "O log não diz se o chefe morreu: aqui só aparecem entradas, mortes e tempo."),
     s.current
       ? h("div", "card", h("h3", "", s.current.boss), h("p", "", `${s.in_arena ? "Na arena" : "Saiu da arena"}. Entrou ${times(s.current.attempts)}, morreu ${times(s.current.deaths)}. Tempo: ${dur(s.current.duration_secs)}.`))
       : h("p", "vazio", "Fora de arena de pinnacle."),
@@ -143,7 +143,7 @@ function renderBuild(b: Build) {
     ...b.skill_groups.map((g, i) => h("div", `card${i === main ? " principal" : ""}${g.enabled ? "" : " desligado"}`,
       h("strong", "", `${g.label ?? g.slot ?? "Grupo"}${i === main ? " — principal" : ""}${g.enabled ? "" : " (desligado)"}`),
       h("ul", "", ...g.gems.map((x) => h("li", `${x.support ? "suporte" : "skill"}${x.enabled ? "" : " desligado"}`,
-        `${x.name} · nível ${x.level}, qualidade ${x.quality}%${x.support ? " (suporte)" : ""}${x.enabled ? "" : " (desligada)"}`))))),
+        `${x.name} · nível ${x.level}, qualidade ${x.quality}%${x.support ? (main >= 0 && i !== main ? " (suporte fora do grupo principal)" : " (suporte)") : ""}${x.enabled ? "" : " (desligada)"}`))))),
     h("h3", "", "Itens"),
     ...b.items.map((i) => {
       const copy = h("button", "", "Copiar");

@@ -44,6 +44,9 @@ struct AppState {
     log_path: Mutex<Option<PathBuf>>,
     log_stop: Mutex<Arc<AtomicBool>>,
     history: Mutex<Store>,
+    /// `false` = o arquivo não pôde ser lido nem copiado: não gravar por cima.
+    history_writable: bool,
+    builds_writable: bool,
     builds: Mutex<BuildList>,
     /// Eventos reconhecidos desde que o log foi aberto (conta a releitura da sessão) e o último deles.
     seen: Mutex<(u64, Option<LogRecord>)>,
@@ -129,7 +132,9 @@ fn publish(app: &AppHandle, states: &mut serde_json::Map<String, Value>, t: &Tra
 fn keep(st: &AppState, t: &Trackers) {
     let mut history = lock(&st.history);
     history.put(t.save());
-    if let Err(e) = store::write_json(&st.dir.join("history.json"), &*history) {
+    if st.history_writable
+        && let Err(e) = store::write_json(&st.dir.join("history.json"), &*history)
+    {
         eprintln!("histórico: {e}");
     }
 }
@@ -279,7 +284,7 @@ async fn import_build(app: AppHandle, text: String) -> Result<Value, String> {
     let st = app.state::<AppState>();
     let mut list = lock(&st.builds);
     let id = list.add(name, xml);
-    store::write_json(&st.dir.join("builds.json"), &*list)?;
+    save_builds(&st, &list)?;
     Ok(json!({ "id": id, "build": build }))
 }
 
@@ -295,7 +300,7 @@ fn open_build(st: State<'_, AppState>, id: u64) -> Result<Value, String> {
     let xml = list.builds.iter().find(|b| b.id == id).map(|b| b.xml.clone()).ok_or("Essa build não está mais guardada.")?;
     let build = eh2_builds::Build::from_xml(&xml).map_err(|e| e.to_string())?;
     list.last = Some(id);
-    store::write_json(&st.dir.join("builds.json"), &*list)?;
+    save_builds(&st, &list)?;
     Ok(json!({ "id": id, "build": build }))
 }
 
@@ -303,7 +308,14 @@ fn open_build(st: State<'_, AppState>, id: u64) -> Result<Value, String> {
 fn remove_build(st: State<'_, AppState>, id: u64) -> Result<(), String> {
     let mut list = lock(&st.builds);
     list.remove(id);
-    store::write_json(&st.dir.join("builds.json"), &*list)
+    save_builds(&st, &list)
+}
+
+fn save_builds(st: &AppState, list: &BuildList) -> Result<(), String> {
+    if !st.builds_writable {
+        return Err("Não deu para ler o arquivo das builds guardadas; nada foi gravado por cima dele.".into());
+    }
+    store::write_json(&st.dir.join("builds.json"), list)
 }
 
 /// Só a pedido do usuário (botão de copiar item).
@@ -432,10 +444,13 @@ fn main() {
             let settings = Settings::load(&dir.join("settings.json"));
             let history = store::read_json(&dir.join("history.json"));
             let builds = store::read_json(&dir.join("builds.json"));
+            let (history_writable, builds_writable) = (history.is_ok(), builds.is_ok());
             let on_top = settings.on_top;
             app.manage(AppState {
-                history: Mutex::new(history),
-                builds: Mutex::new(builds),
+                history: Mutex::new(history.unwrap_or_default()),
+                builds: Mutex::new(builds.unwrap_or_default()),
+                history_writable,
+                builds_writable,
                 seen: Mutex::default(),
                 dir,
                 data,
