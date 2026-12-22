@@ -1,5 +1,5 @@
 {
- "revision": 2,
+ "revision": 3,
  "game_version": "poe2_production/tags/1.0.0c",
  "acts": [
   {
@@ -143,7 +143,9 @@
      "area_id": "G1_14",
      "name": "The Manor Ramparts",
      "level": 14,
-     "steps": [],
+     "steps": [
+      "Sem missão: seguir até Ogham Manor"
+     ],
      "verified": true
     },
     {
@@ -311,7 +313,9 @@
      "area_id": "G2_9_1",
      "name": "Path of Mourning",
      "level": 29,
-     "steps": [],
+     "steps": [
+      "Sem missão nem chefe: seguir até The Spires of Deshar"
+     ],
      "verified": true
     },
     {
@@ -413,7 +417,9 @@
      "area_id": "G3_10_Airlock",
      "name": "The Temple of Chaos",
      "level": 38,
-     "steps": [],
+     "steps": [
+      "Segunda opção de ascensão (Trial of Chaos)"
+     ],
      "verified": true
     },
     {
@@ -429,7 +435,9 @@
      "area_id": "G3_10",
      "name": "The Trial of Chaos",
      "level": 38,
-     "steps": [],
+     "steps": [
+      "Trial of Chaos: levar o Inscribed Ultimatum ao Temple of Chaos"
+     ],
      "verified": true
     },
     {
@@ -636,7 +644,9 @@
      "area_id": "G4_8a",
      "name": "Arastas",
      "level": 52,
-     "steps": [],
+     "steps": [
+      "Chefe: Torvian, Hand of the Saviour"
+     ],
      "verified": true
     },
     {
@@ -791,7 +801,9 @@
      "area_id": "G5_12",
      "name": "The Undercroft",
      "level": 58,
-     "steps": [],
+     "steps": [
+      "Chefe: Black Strider"
+     ],
      "verified": true
     },
     {

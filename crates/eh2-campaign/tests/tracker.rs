@@ -145,3 +145,17 @@ fn sanctum_does_not_jump_back_to_act_2() {
     assert_eq!(s.zone.map(|z| z.area_id), Some("G3_1".into()));
     assert_eq!(s.area_level, Some(22));
 }
+
+#[test]
+fn location_marks_and_restore() {
+    let mut t = tracker();
+    let area = |id: &str| format!("2026/05/16 17:31:45 1 2 [DEBUG Client 1] Generating level 2 area \"{id}\" with seed 1");
+    feed(&mut t, &[area("G1_1").as_str(), area("G1_2").as_str(), area("G1_town").as_str()]);
+    let s = t.state();
+    assert_eq!(s.location, eh2_campaign::Location::Town);
+    assert_eq!(s.act_zones.iter().filter(|z| z.visited).count(), 2);
+    assert!(s.act_zones[1].current && s.act_zones[2].next);
+    let mut again = tracker();
+    again.restore(t.save());
+    assert_eq!(again.state(), s);
+}

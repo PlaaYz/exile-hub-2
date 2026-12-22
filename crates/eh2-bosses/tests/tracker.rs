@@ -1,5 +1,5 @@
 //! Feeds the tracker lines in the real Client.txt format (PoE 2 4.5.0b) through `eh2_core::parse_line`.
-use eh2_bosses::{BossError, BossTracker, Bosses, Outcome};
+use eh2_bosses::{BossError, BossTracker, Bosses};
 use eh2_core::{Module, parse_line};
 
 const DATA: &str = include_str!("../../../data/bosses.json");
@@ -78,7 +78,6 @@ fn arena_death_retry_and_leave() {
     assert_eq!(st.history.len(), 1);
     let s = &st.history[0];
     assert_eq!((s.attempts, s.deaths, s.duration_secs), (2, 2, 260));
-    assert_eq!(s.outcome, Outcome::Unknown);
 }
 
 #[test]
@@ -96,7 +95,7 @@ fn state_json_for_the_ui() {
     let mut t = BossTracker::new(bosses);
     feed(&mut t, &[generated("20:00:10", 82, &id)]);
     let json = serde_json::to_value(t.state()).unwrap();
-    assert_eq!(json["current"]["outcome"], "unknown");
+    assert_eq!(json["in_arena"], true);
     assert_eq!(json["current"]["attempts"], 1);
 }
 

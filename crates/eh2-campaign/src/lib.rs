@@ -1,7 +1,7 @@
 //! Campaign route: which zone of the acts the player is in, and what to do there (SPEC.md §7.1).
 use eh2_core::{AreaKind, GameEvent, LogRecord, Module};
 use serde::{Deserialize, Serialize};
-use std::fmt;
+use std::{collections::BTreeSet, fmt};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Route {
@@ -77,6 +77,48 @@ pub struct CampaignState {
     pub area_level: Option<u32>,
     /// Character level minus area level.
     pub level_gap: Option<i64>,
+    /// Where the player is now; `zone` stays as the last campaign zone outside of it.
+    pub location: Location,
+    /// Zones of the current act, in route order.
+    pub act_zones: Vec<ZoneMark>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Location {
+    Zone,
+    Town,
+    Hideout,
+    /// Maps, league areas, or nothing seen yet.
+    #[default]
+    Elsewhere,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ZoneMark {
+    pub name: String,
+    pub level: u32,
+    pub current: bool,
+    pub next: bool,
+    /// The player has been there; the log does not prove the objectives were done.
+    pub visited: bool,
+}
+
+/// Everything the tracker remembers, so it goes on where it stopped after the app is reopened.
+/// Zones are kept by id (name when there is none), so new route data does not shift them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Saved {
+    pub current: Option<String>,
+    pub visited: BTreeSet<String>,
+    pub character_level: Option<u32>,
+    pub area_level: Option<u32>,
+    pub awaiting_name: bool,
+    pub location: Location,
+}
+
+fn key(z: &Zone) -> &str {
+    if z.area_id.is_empty() { &z.name } else { &z.area_id }
 }
 
 pub struct CampaignTracker {
@@ -87,11 +129,21 @@ pub struct CampaignTracker {
     area_level: Option<u32>,
     /// Last generated area was not a town/hideout and its id is not in the route: resolve it by the next scene name.
     awaiting_name: bool,
+    visited: BTreeSet<String>,
+    location: Location,
 }
 
 impl CampaignTracker {
     pub fn new(route: Route) -> Self {
-        Self { route, current: None, character_level: None, area_level: None, awaiting_name: false }
+        Self {
+            route,
+            current: None,
+            character_level: None,
+            area_level: None,
+            awaiting_name: false,
+            visited: BTreeSet::new(),
+            location: Location::Elsewhere,
+        }
     }
 
     pub fn state(&self) -> CampaignState {
@@ -103,7 +155,54 @@ impl CampaignTracker {
             next_zone: self.current.and_then(|i| at(i + 1)).map(|(_, z)| z.clone()),
             character_level: self.character_level,
             area_level: self.area_level,
+            location: self.location,
+            act_zones: self.act_zones(),
             level_gap: self.character_level.zip(self.area_level).map(|(c, a)| i64::from(c) - i64::from(a)),
+        }
+    }
+
+    fn act_zones(&self) -> Vec<ZoneMark> {
+        let Some((act, _)) = self.current.and_then(|i| self.route.zones().nth(i)) else { return Vec::new() };
+        self.route
+            .zones()
+            .enumerate()
+            .filter(|(_, (a, _))| *a == act)
+            .map(|(i, (_, z))| ZoneMark {
+                name: z.name.clone(),
+                level: z.level,
+                current: Some(i) == self.current,
+                next: self.current.is_some_and(|c| c + 1 == i),
+                visited: self.visited.contains(key(z)),
+            })
+            .collect()
+    }
+
+    pub fn save(&self) -> Saved {
+        Saved {
+            current: self.current.and_then(|i| self.route.zones().nth(i)).map(|(_, z)| key(z).to_owned()),
+            visited: self.visited.clone(),
+            character_level: self.character_level,
+            area_level: self.area_level,
+            awaiting_name: self.awaiting_name,
+            location: self.location,
+        }
+    }
+
+    pub fn restore(&mut self, s: Saved) {
+        self.current = s.current.and_then(|k| self.route.zones().position(|(_, z)| key(z) == k));
+        self.visited = s.visited;
+        self.character_level = s.character_level;
+        self.area_level = s.area_level;
+        self.awaiting_name = s.awaiting_name;
+        self.location = s.location;
+    }
+
+    fn enter(&mut self, i: usize) {
+        self.current = Some(i);
+        self.location = Location::Zone;
+        if let Some((_, z)) = self.route.zones().nth(i) {
+            let k = key(z).to_owned();
+            self.visited.insert(k);
         }
     }
 
@@ -125,12 +224,14 @@ impl Module for CampaignTracker {
             GameEvent::AreaGenerated { level, area_id, area_kind, .. } => {
                 if matches!(area_kind, AreaKind::Town | AreaKind::Hideout) {
                     self.awaiting_name = false;
+                    self.location = if *area_kind == AreaKind::Town { Location::Town } else { Location::Hideout };
                     return;
                 }
+                self.location = Location::Elsewhere;
                 self.area_level = Some(*level);
                 match self.find(|z| z.area_id == *area_id) {
                     Some(i) => {
-                        self.current = Some(i);
+                        self.enter(i);
                         self.awaiting_name = false;
                     }
                     // League areas (Sanctum shows the scene "Trial of the Sekhemas") must not be matched by name.
@@ -140,7 +241,7 @@ impl Module for CampaignTracker {
             GameEvent::AreaEntered { name } if self.awaiting_name => {
                 self.awaiting_name = false;
                 if let Some(i) = self.find(|z| z.name == *name) {
-                    self.current = Some(i);
+                    self.enter(i);
                 }
             }
             // UNVERIFIED: whether PoE 2 logs party members' level-ups. If it does, the tracker needs the player's character name.

@@ -1,7 +1,7 @@
 //! What happened in the game. The only source of truth; modules never read Client.txt.
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LogTime {
     pub year: u16,
     pub month: u8,

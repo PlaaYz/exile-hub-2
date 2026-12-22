@@ -237,3 +237,12 @@ fn reentering_after_a_restart_skips_the_closed_time() {
     t.on_event(&ev(2, "20:01:00", "G_Endgame_Town"));
     assert_eq!(t.state().current.unwrap().duration_secs, 6 * 60);
 }
+
+#[test]
+fn portuguese_waystone() {
+    let text = "Classe do Item: Pedras-guia\nRaridade: Mágico\nPedra-guia (Nível 3)\n--------\nTamanho de Grupos de Monstros: +10% (augmented)\nChance de obtenção de Pedra-guia: +50%\n--------\nNível do Item: 70\n--------\nMonstros causam 10% de Dano extra\n--------\nCorrompido";
+    let w = eh2_endgame::parse_waystone(&eh2_core::parse_item_text(text).unwrap()).unwrap();
+    assert_eq!((w.tier, w.item_level, w.corrupted), (3, Some(70), true));
+    assert_eq!((w.stats.pack_size, w.stats.waystone_drop_chance), (Some(10), Some(50)));
+    assert_eq!(w.mods, ["Monstros causam 10% de Dano extra"]);
+}

@@ -61,15 +61,8 @@ impl Bosses {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Outcome {
-    /// No log line proves the kill. Always the case today: the core emits no event for boss dialogue.
-    Unknown,
-    Killed,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// The log has no line that proves a kill, so a session never claims one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BossSession {
     pub boss: String,
     pub area_id: String,
@@ -81,7 +74,6 @@ pub struct BossSession {
     pub deaths: u32,
     /// From the first entry to the last time the player was seen in the arena.
     pub duration_secs: i64,
-    pub outcome: Outcome,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -90,6 +82,44 @@ pub struct BossState {
     pub current: Option<BossSession>,
     /// Closed sessions, oldest first.
     pub history: Vec<BossSession>,
+    /// The player is inside the arena of `current` (false: left it, may still go back).
+    pub in_arena: bool,
+    /// Totals over `history`.
+    pub summary: Option<Summary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Summary {
+    pub fights: usize,
+    pub attempts: u32,
+    pub deaths: u32,
+    pub total_secs: i64,
+    pub avg_secs: i64,
+}
+
+fn summarize(history: &[BossSession]) -> Option<Summary> {
+    let total_secs: i64 = history.iter().map(|b| b.duration_secs).sum();
+    Some(Summary {
+        fights: history.len(),
+        attempts: history.iter().map(|b| b.attempts).sum(),
+        deaths: history.iter().map(|b| b.deaths).sum(),
+        total_secs,
+        avg_secs: total_secs.checked_div(history.len() as i64)?,
+    })
+}
+
+/// Everything the tracker remembers, so it goes on where it stopped after the app is reopened.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Saved {
+    pub current: Option<BossSession>,
+    pub history: Vec<BossSession>,
+    pub in_arena: bool,
+    pub seed: u64,
+    pub pid: u32,
+    pub last_seen: i64,
+    pub offline: i64,
+    pub resume: bool,
 }
 
 pub struct BossTracker {
@@ -116,7 +146,36 @@ impl BossTracker {
     }
 
     pub fn state(&self) -> BossState {
-        BossState { current: self.current.clone(), history: self.history.clone() }
+        BossState {
+            current: self.current.clone(),
+            history: self.history.clone(),
+            in_arena: self.in_arena,
+            summary: summarize(&self.history),
+        }
+    }
+
+    pub fn save(&self) -> Saved {
+        Saved {
+            current: self.current.clone(),
+            history: self.history.clone(),
+            in_arena: self.in_arena,
+            seed: self.seed,
+            pid: self.pid,
+            last_seen: self.last_seen,
+            offline: self.offline,
+            resume: self.resume,
+        }
+    }
+
+    pub fn restore(&mut self, s: Saved) {
+        self.current = s.current;
+        self.history = s.history;
+        self.in_arena = s.in_arena;
+        self.seed = s.seed;
+        self.pid = s.pid;
+        self.last_seen = s.last_seen;
+        self.offline = s.offline;
+        self.resume = s.resume;
     }
 
     /// Extends the open session up to `now` while the player is in the arena.
@@ -177,7 +236,6 @@ impl Module for BossTracker {
                             attempts: 1,
                             deaths: 0,
                             duration_secs: 0,
-                            outcome: Outcome::Unknown,
                         };
                         self.close();
                         self.offline = 0;

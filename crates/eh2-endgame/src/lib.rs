@@ -99,7 +99,10 @@ pub struct Waystone {
 /// None when the item is not a waystone or has no tier.
 pub fn parse_waystone(item: &ItemText) -> Option<Waystone> {
     let mut tier = tier_from_base(&item.base);
-    if tier.is_none() && item.item_class.as_deref() != Some("Waystones") {
+    if tier.is_none()
+        && item.item_class.as_deref() != Some("Waystones")
+        && !item.sections.iter().flatten().any(|l| l.starts_with("Nível da Pedra-guia: "))
+    {
         return None;
     }
     let mut w = Waystone {
@@ -116,30 +119,30 @@ pub fn parse_waystone(item: &ItemText) -> Option<Waystone> {
         for line in section {
             let s = &mut w.stats;
             let slot = match line.split_once(": ").map(|(k, _)| k) {
-                Some("Revives Available") => Some(&mut s.revives_available),
-                Some("Pack Size" | "Monster Pack Size") => Some(&mut s.pack_size),
-                Some("Magic Monsters") => Some(&mut s.magic_monsters),
-                Some("Rare Monsters") => Some(&mut s.rare_monsters),
-                Some("Waystone Drop Chance") => Some(&mut s.waystone_drop_chance),
-                Some("Item Rarity") => Some(&mut s.item_rarity),
-                Some("Monster Rarity") => Some(&mut s.monster_rarity),
-                Some("Monster Effectiveness") => Some(&mut s.monster_effectiveness),
+                Some("Revives Available" | "Renascimentos Disponíveis") => Some(&mut s.revives_available),
+                Some("Pack Size" | "Monster Pack Size" | "Tamanho de Grupos de Monstros") => Some(&mut s.pack_size),
+                Some("Magic Monsters" | "Monstros Mágicos") => Some(&mut s.magic_monsters),
+                Some("Rare Monsters" | "Monstros Raros") => Some(&mut s.rare_monsters),
+                Some("Waystone Drop Chance" | "Chance de obtenção de Pedra-guia") => Some(&mut s.waystone_drop_chance),
+                Some("Item Rarity" | "Raridade de Itens") => Some(&mut s.item_rarity),
+                Some("Monster Rarity" | "Raridade de Monstros") => Some(&mut s.monster_rarity),
+                Some("Monster Effectiveness" | "Efetividade dos Monstros") => Some(&mut s.monster_effectiveness),
                 Some("Item Quantity") => Some(&mut s.item_quantity),
                 _ => None,
             };
             if let Some(slot) = slot {
                 *slot = number(line);
                 is_mods = false;
-            } else if let Some(v) = line.strip_prefix("Waystone Tier: ") {
+            } else if let Some(v) = line.strip_prefix("Waystone Tier: ").or_else(|| line.strip_prefix("Nível da Pedra-guia: ")) {
                 tier = tier.or_else(|| v.trim().parse().ok());
                 is_mods = false;
-            } else if let Some(v) = line.strip_prefix("Item Level: ") {
+            } else if let Some(v) = line.strip_prefix("Item Level: ").or_else(|| line.strip_prefix("Nível do Item: ")) {
                 w.item_level = v.trim().parse().ok();
                 is_mods = false;
-            } else if line == "Corrupted" {
+            } else if line == "Corrupted" || line == "Corrompido" {
                 w.corrupted = true;
                 is_mods = false;
-            } else if line.starts_with("Can be used in a Map Device") {
+            } else if line.starts_with("Can be used in a Map Device") || line.starts_with("Nível dos Monstros: ") {
                 is_mods = false;
             }
         }
@@ -151,10 +154,10 @@ pub fn parse_waystone(item: &ItemText) -> Option<Waystone> {
     Some(w)
 }
 
-/// `Waystone (Tier 14)`, also inside a magic name (`Shocking Waystone (Tier 14) of Splitting`).
+/// `Waystone (Tier 14)` / `Pedra-guia (Nível 14)`, also inside a magic name.
+/// Portuguese labels as Exiled-Exchange-2 reads them from the client; not yet seen on a copied item here.
 fn tier_from_base(base: &str) -> Option<u8> {
-    let rest = &base[base.find("Waystone (Tier ")? + "Waystone (Tier ".len()..];
-    rest.split_once(')')?.0.parse().ok()
+    ["Waystone (Tier ", "Pedra-guia (Nível "].iter().find_map(|p| base[base.find(p)? + p.len()..].split_once(')')?.0.parse().ok())
 }
 
 /// `Pack Size: +34% (augmented)` → 34; `Revives Available: 2 (augmented)` → 2.
@@ -165,7 +168,7 @@ fn number(line: &str) -> Option<i32> {
 
 // ---------- map sessions ----------
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MapSession {
     pub area_id: String,
     /// From the data file, or the `[SCENE] Set Source` name seen inside the map.
@@ -184,6 +187,43 @@ pub struct EndgameState {
     pub current: Option<MapSession>,
     /// Finished sessions, oldest first.
     pub history: Vec<MapSession>,
+    /// Totals over `history`.
+    pub summary: Option<Summary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Summary {
+    pub maps: usize,
+    pub total_secs: i64,
+    pub avg_secs: i64,
+    pub deaths: u32,
+    pub fastest: MapSession,
+    pub slowest: MapSession,
+}
+
+fn summarize(history: &[MapSession]) -> Option<Summary> {
+    let total_secs: i64 = history.iter().map(|m| m.duration_secs).sum();
+    Some(Summary {
+        maps: history.len(),
+        total_secs,
+        avg_secs: total_secs.checked_div(history.len() as i64)?,
+        deaths: history.iter().map(|m| m.deaths).sum(),
+        fastest: history.iter().min_by_key(|m| m.duration_secs)?.clone(),
+        slowest: history.iter().max_by_key(|m| m.duration_secs)?.clone(),
+    })
+}
+
+/// Everything the tracker remembers, so it goes on where it stopped after the app is reopened.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Saved {
+    pub current: Option<MapSession>,
+    pub history: Vec<MapSession>,
+    pub left_map: bool,
+    pub awaiting_name: bool,
+    pub pid: u32,
+    pub last_seen: i64,
+    pub offline: i64,
 }
 
 const HISTORY_MAX: usize = 100;
@@ -208,7 +248,29 @@ impl MapTracker {
     }
 
     pub fn state(&self) -> EndgameState {
-        EndgameState { current: self.current.clone(), history: self.history.clone() }
+        EndgameState { current: self.current.clone(), history: self.history.clone(), summary: summarize(&self.history) }
+    }
+
+    pub fn save(&self) -> Saved {
+        Saved {
+            current: self.current.clone(),
+            history: self.history.clone(),
+            left_map: self.left_map,
+            awaiting_name: self.awaiting_name,
+            pid: self.pid,
+            last_seen: self.last_seen,
+            offline: self.offline,
+        }
+    }
+
+    pub fn restore(&mut self, s: Saved) {
+        self.current = s.current;
+        self.history = s.history;
+        self.left_map = s.left_map;
+        self.awaiting_name = s.awaiting_name;
+        self.pid = s.pid;
+        self.last_seen = s.last_seen;
+        self.offline = s.offline;
     }
 
     fn close(&mut self) {
