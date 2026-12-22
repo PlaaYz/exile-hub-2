@@ -41,8 +41,8 @@ fn parse_message(msg: &str) -> Option<GameEvent> {
         return Some(GameEvent::InstanceConnecting { address: address.into() });
     }
     if let Some(name) = msg.strip_prefix("[SCENE] Set Source [").and_then(|s| s.strip_suffix(']')) {
-        // "(null)"/"(unknown)" are loading screens; "Act N" is the world map panel being opened
-        let is_act_map = name.strip_prefix("Act ").is_some_and(|n| n.parse::<u8>().is_ok());
+        // "(null)"/"(unknown)" are loading screens; "Act N" ("Ato N" in pt-BR) is the world map panel being opened
+        let is_act_map = ["Act ", "Ato "].iter().any(|p| name.strip_prefix(p).is_some_and(|n| n.parse::<u8>().is_ok()));
         if name.starts_with('(') || is_act_map {
             return None;
         }
@@ -56,13 +56,13 @@ fn parse_message(msg: &str) -> Option<GameEvent> {
     if let Some(character) = body.strip_suffix(" has been slain.") {
         return Some(GameEvent::Death { character: character.into() });
     }
-    let (who, level) = body.split_once(") is now level ")?;
+    // the pt-BR client writes both "chegou ao nível" and "chegou no nível" (real log, 2026/12)
+    let (who, level) = [") is now level ", ") chegou ao nível ", ") chegou no nível "].iter().find_map(|sep| body.split_once(sep))?;
     let (character, class) = who.split_once(" (")?;
     Some(GameEvent::LevelUp { character: character.into(), class: class.into(), level: level.parse().ok()? })
 }
 
-// UNVERIFIED: PoE 1 format (`@From <GUILD> Name: msg`, `@To Name: msg`); no whisper in the PoE 2 log
-// checked (2026/05-06). Confirm by whispering in game and replaying with the `tail` example.
+// `@From Name: msg` / `@To Name: msg`, seen in a real 1.0.0c log. UNVERIFIED: the `<GUILD>` prefix (PoE 1 format).
 fn parse_whisper(w: &str) -> Option<GameEvent> {
     let (direction, rest) = match w.strip_prefix("From ") {
         Some(r) => (WhisperDirection::From, r),
@@ -137,6 +137,18 @@ mod tests {
             ev("2026/05/16 17:32:00 1 2 [INFO Client 1] @To Seller: ty"),
             Some(GameEvent::Whisper { direction: WhisperDirection::To, from: "Seller".into(), message: "ty".into() })
         );
+    }
+
+    // Lines from a real 1.0.0c log with the client in pt-BR.
+    #[test]
+    fn pt_br_client() {
+        for verb in ["ao", "no"] {
+            assert_eq!(
+                ev(&format!("2026/12/14 19:00:00 1 2 [INFO Client 1] : Exile (Atiradora) chegou {verb} nível 39")),
+                Some(GameEvent::LevelUp { character: "Exile".into(), class: "Atiradora".into(), level: 39 })
+            );
+        }
+        assert_eq!(ev("2026/12/14 19:00:00 1 2 [INFO Client 1] [SCENE] Set Source [Ato 3]"), None);
     }
 
     #[test]
