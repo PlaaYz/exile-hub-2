@@ -68,3 +68,4 @@ summary { cursor: pointer; color: var(--muted); }
 .etiqueta { margin-left: .4rem; padding: 0 .35rem; border: 1px solid var(--line); border-radius: 3px; font-size: .8em; color: var(--muted); }
 body.morreu { background: color-mix(in srgb, var(--bad) 22%, var(--bg)); }
 header { gap: .6rem; } header button { padding: .3rem .55rem; } header .quem { font-size: .9rem; }
+@media (max-width: 860px) { header { flex-wrap: wrap; row-gap: .4rem; padding: .4rem .6rem; } header nav { order: 1; flex-basis: 100%; } header .quem { margin-left: auto; } }
