@@ -37,3 +37,11 @@ form button, section > button { margin-top: .6rem; }
 kbd { background: #222833; border: 1px solid var(--line); border-radius: 3px; padding: 0 .3rem; }
 pre { white-space: pre-wrap; margin: .3rem 0; font-size: 12px; color: var(--muted); }
 .url { user-select: all; word-break: break-all; color: var(--muted); }
+.zonas { list-style: none; padding: 0; }
+.zonas .visitada { color: var(--muted); }
+.zonas .atual, .destaque { color: var(--accent); font-weight: 600; }
+.card.principal, button.aberta { border-color: var(--accent); }
+li.suporte { color: var(--muted); }
+.desligado { opacity: .55; }
+label.linha { display: flex; align-items: center; gap: .5rem; }
+label.linha input { width: auto; margin: 0; }

@@ -14,7 +14,7 @@ Sempre responda ao usuário em **português**.
 ```
 crates/
   eh2-core/         contratos, leitor do log, item do clipboard (pronto)
-  eh2-campaign/     rota dos atos e interlúdios
+  eh2-campaign/     rota dos atos
   eh2-builds/       import do PoB do PoE 2
   eh2-endgame/      Atlas, waystones, tiers
   eh2-bosses/       pinnacles e sessões
@@ -31,7 +31,7 @@ data/               rotas, tiers e bosses em JSON com campo `game_version`
   `cargo test --workspace` e `cargo clippy --workspace --all-targets -- -D warnings`.
   A fase só avança com tudo verde.
 - Fato não confirmado vira teste com `// UNVERIFIED:` e o lugar onde confirmar.
-- Commits pequenos, numa branch `eh2/fase-N`.
+- Commits pequenos, numa branch própria. O CI roda `cargo fmt --all --check`, testes e clippy.
 
 ## Fases
 1. eh2-core: resolver as pendências (formato do log no PoE 2, ids de área, rótulos pt-BR)
@@ -51,5 +51,5 @@ data/               rotas, tiers e bosses em JSON com campo `game_version`
 - O PoE 2 está instalado neste PC pela Steam em `D:\SteamLibrary\steamapps\common\Path of Exile 2` (log atual em `logs\Client.txt`).
   A pasta do Steam padrão no C: só guarda logs antigos de junho/2026; sem caminho escolhido, o app usa o log mais recente.
 - Para conferir formato de log, rode o replay em vez de chutar: `cargo run -p eh2-core --example tail -- --replay`.
-- O log deste PC vai só até o ato 3, o cliente está em inglês e não tem whisper. O que falta confirmar está na seção 5 do SPEC.md.
+- O log deste PC tem sessões em inglês e em português. Ainda falta ver a linha de morte em português e o log de um pinnacle.
 - Nos testes, troque nomes de personagem e IPs reais por `Exile` e `1.2.3.4`.

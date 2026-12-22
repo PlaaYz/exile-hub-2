@@ -23,15 +23,16 @@
       <section id="campanha" role="tabpanel" aria-labelledby="aba-campanha"></section>
       <section id="builds" role="tabpanel" aria-labelledby="aba-builds">
         <label for="build-texto">Código do Path of Building ou link (pobb.in, poe.ninja, maxroll, pastebin...)</label>
-        <textarea id="build-texto" rows="4" spellcheck="false"></textarea>
-        <button id="importar">Importar</button>
+        <textarea id="build-texto" rows="3" spellcheck="false"></textarea>
+        <button type="button" id="importar">Importar</button>
+        <div id="build-lista"></div>
         <div id="build-saida" aria-live="polite"></div>
       </section>
       <section id="endgame" role="tabpanel" aria-labelledby="aba-endgame">
         <div id="endgame-estado"></div>
         <h3>Ler waystone</h3>
-        <label for="waystone-texto">Copie o waystone no jogo (Ctrl+C, jogo em inglês) e cole aqui</label>
-        <textarea id="waystone-texto" rows="6" spellcheck="false"></textarea>
+        <label for="waystone-texto">Copie o waystone no jogo (Ctrl+C) e clique em "Colar e ler"</label>
+        <textarea id="waystone-texto" rows="5" spellcheck="false"></textarea>
         <button type="button" id="colar-waystone">Colar e ler</button>
         <button type="button" id="ler-waystone">Ler</button>
         <div id="waystone-saida" aria-live="polite"></div>
@@ -43,12 +44,17 @@
             <input name="log_path" spellcheck="false" />
           </label>
           <p id="log-atual" class="dica"></p>
-          <label>Nome do personagem (para ignorar level up e morte dos outros; vazio = conta todos)
+          <label>Nome do personagem (para ignorar level up e morte dos outros; o histórico é guardado por nome)
             <input name="character" spellcheck="false" />
           </label>
+          <label class="linha"><input type="checkbox" name="on_top" /> Manter a janela sempre no topo</label>
           <button type="submit">Salvar</button>
           <p id="config-msg" aria-live="polite"></p>
         </form>
+        <p class="dica">Fechar a janela deixa o app na bandeja, lendo o log. Para sair, clique com o botão direito no ícone e escolha "Sair".</p>
+        <h3>Diagnóstico</h3>
+        <ul id="diagnostico"></ul>
+        <p class="dica">Joga com o cliente em português e morreu? A linha de morte em português ainda não é reconhecida: copie do Client.txt a linha dessa hora e envie junto do relatório.</p>
         <h3>Dados</h3>
         <ul id="dados"></ul>
         <button type="button" id="buscar-dados">Buscar dados novos</button>

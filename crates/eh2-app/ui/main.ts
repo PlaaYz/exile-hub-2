@@ -2,13 +2,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-type Settings = { log_path: string; character: string };
+type Settings = { log_path: string; character: string; on_top: boolean };
 type Zone = { area_id: string; name: string; level: number; steps: string[] };
-type CampaignState = { act: number | null; zone: Zone | null; next_zone: Zone | null; character_level: number | null; area_level: number | null; level_gap: number | null };
+type ZoneMark = { name: string; level: number; current: boolean; next: boolean; visited: boolean };
+type CampaignState = { act: number | null; zone: Zone | null; next_zone: Zone | null; character_level: number | null; area_level: number | null; level_gap: number | null; location: "zone" | "town" | "hideout" | "elsewhere"; act_zones: ZoneMark[] };
 type MapSession = { area_id: string; name: string | null; area_level: number; tier: number | null; duration_secs: number; deaths: number };
-type EndgameState = { current: MapSession | null; history: MapSession[] };
-type BossSession = { boss: string; area_level: number; attempts: number; deaths: number; duration_secs: number; outcome: "unknown" | "killed" };
-type BossState = { current: BossSession | null; history: BossSession[] };
+type MapSummary = { maps: number; total_secs: number; avg_secs: number; deaths: number; fastest: MapSession; slowest: MapSession };
+type EndgameState = { current: MapSession | null; history: MapSession[]; summary: MapSummary | null };
+type BossSession = { boss: string; area_level: number; attempts: number; deaths: number; duration_secs: number };
+type BossSummary = { fights: number; attempts: number; deaths: number; total_secs: number; avg_secs: number };
+type BossState = { current: BossSession | null; history: BossSession[]; in_arena: boolean; summary: BossSummary | null };
 type Snapshot = {
   app_version: string;
   settings: Settings;
@@ -59,38 +62,56 @@ document.querySelector("[role=tablist]")!.addEventListener("keydown", (ev) => {
 openTab("campanha");
 
 // ---------- trackers ----------
+const times = (n: number) => `${n} ${n === 1 ? "vez" : "vezes"}`;
+let characterLevel: number | null = null;
+
 function renderCampaign(s: CampaignState) {
+  characterLevel = s.character_level;
   const el = $("campanha");
   if (!s.zone) return show(el, h("h2", "", "Campanha"), h("p", "vazio", "Nenhuma zona da campanha ainda. Entre numa área com o jogo aberto."));
   const gap = s.level_gap === null ? "" : ` (${s.level_gap >= 0 ? "+" : ""}${s.level_gap} em relação à área)`;
+  const where = { zone: "", town: "Você está na cidade. Última zona: ", hideout: "Você está no hideout. Última zona: ", elsewhere: "Fora da campanha. Última zona: " }[s.location];
   show(el,
     h("h2", "", `Ato ${s.act ?? "?"} — ${s.zone.name}`),
+    where ? h("p", "dica", `${where}${s.zone.name}.`) : null,
     h("p", "", `Nível da área: ${s.area_level ?? s.zone.level}. Seu nível: ${s.character_level ?? "?"}${gap}.`),
-    h("div", "card", h("h3", "", "Passos"), s.zone.steps.length ? h("ol", "", ...s.zone.steps.map((p) => h("li", "", p))) : h("p", "vazio", "Sem passos para esta zona."),),
+    h("div", "card", h("h3", "", "Passos"), s.zone.steps.length ? h("ol", "", ...s.zone.steps.map((p) => h("li", "", p))) : h("p", "vazio", "Sem objetivo conhecido para esta zona.")),
     s.next_zone ? h("p", "dica", `Próxima zona: ${s.next_zone.name} (nível ${s.next_zone.level})`) : null,
+    h("h3", "", "Zonas do ato"),
+    h("ul", "zonas", ...s.act_zones.map((z) => h("li", z.current ? "atual" : z.visited ? "visitada" : "",
+      `${z.current ? "▶" : z.visited ? "✓" : "·"} ${z.name} (nível ${z.level})${z.current ? " — atual" : z.next ? " — próxima" : z.visited ? " — visitada" : ""}`))),
   );
 }
 
+const mapName = (m: MapSession) => m.name ?? m.area_id;
+
 function renderEndgame(s: EndgameState) {
-  const name = (m: MapSession) => m.name ?? m.area_id;
+  const t = s.summary;
   show($("endgame-estado"),
     h("h2", "", "Endgame"),
     s.current
-      ? h("div", "card", h("h3", "", `No mapa: ${name(s.current)}`), h("p", "", `Nível ${s.current.area_level}${s.current.tier ? `, tier ${s.current.tier}` : ""}. Tempo: ${dur(s.current.duration_secs)}. Mortes: ${s.current.deaths}.`))
+      ? h("div", "card", h("h3", "", `No mapa: ${mapName(s.current)}`), h("p", "", `Nível ${s.current.area_level}${s.current.tier ? `, tier ${s.current.tier}` : ""}. Tempo: ${dur(s.current.duration_secs)}. Mortes: ${s.current.deaths}.`))
       : h("p", "vazio", "Fora de mapa."),
+    t ? h("div", "card",
+      h("h3", "", `Resumo dos últimos ${t.maps} ${t.maps === 1 ? "mapa" : "mapas"}`),
+      h("p", "", `Tempo total ${dur(t.total_secs)}, média ${dur(t.avg_secs)}, mortes: ${t.deaths}.`),
+      h("p", "dica", `Mais rápido: ${mapName(t.fastest)} (${dur(t.fastest.duration_secs)}). Mais lento: ${mapName(t.slowest)} (${dur(t.slowest.duration_secs)}).`)) : null,
     h("h3", "", "Histórico"),
-    s.history.length ? table(["Mapa", "Nível", "Tier", "Tempo", "Mortes"], s.history.slice().reverse().map((m) => [name(m), m.area_level, m.tier ?? "—", dur(m.duration_secs), m.deaths])) : h("p", "vazio", "Nenhum mapa nesta sessão."),
+    s.history.length ? table(["Mapa", "Nível", "Tier", "Tempo", "Mortes"], s.history.slice().reverse().map((m) => [mapName(m), m.area_level, m.tier ?? "—", dur(m.duration_secs), m.deaths])) : h("p", "vazio", "Nenhum mapa ainda."),
   );
 }
 
 function renderBosses(s: BossState) {
+  const t = s.summary;
   show($("bosses"),
     h("h2", "", "Chefes"),
+    h("p", "dica", "O log não diz se o chefe morreu: aqui só aparecem entradas, mortes suas e tempo."),
     s.current
-      ? h("div", "card", h("h3", "", s.current.boss), h("p", "", `Tentativas: ${s.current.attempts}. Mortes: ${s.current.deaths}. Tempo: ${dur(s.current.duration_secs)}.`))
+      ? h("div", "card", h("h3", "", s.current.boss), h("p", "", `${s.in_arena ? "Na arena" : "Saiu da arena"}. Entrou ${times(s.current.attempts)}, morreu ${times(s.current.deaths)}. Tempo: ${dur(s.current.duration_secs)}.`))
       : h("p", "vazio", "Fora de arena de pinnacle."),
+    t ? h("p", "", `Últimas ${t.fights} lutas: ${t.attempts} entradas, ${t.deaths} mortes, tempo total ${dur(t.total_secs)}, média ${dur(t.avg_secs)}.`) : null,
     h("h3", "", "Histórico"),
-    s.history.length ? table(["Chefe", "Nível", "Tentativas", "Mortes", "Tempo"], s.history.slice().reverse().map((b) => [b.boss, b.area_level, b.attempts, b.deaths, dur(b.duration_secs)])) : h("p", "vazio", "Nenhuma luta nesta sessão."),
+    s.history.length ? table(["Chefe", "Nível", "Entradas", "Mortes", "Tempo"], s.history.slice().reverse().map((b) => [b.boss, b.area_level, b.attempts, b.deaths, dur(b.duration_secs)])) : h("p", "vazio", "Nenhuma luta ainda."),
   );
 }
 
@@ -102,29 +123,65 @@ function renderLog(path: string | null) {
 }
 
 // ---------- builds ----------
-$("importar").addEventListener("click", async () => {
-  const el = $("build-saida");
-  show(el, h("p", "dica", "Importando..."));
+type Opened = { id: number; build: Build };
+type Saved = { last: number | null; items: { id: number; name: string }[] };
+
+function renderBuild(b: Build) {
+  const main = b.skill_groups.findIndex((g) => g.enabled && g.gems.some((x) => x.name === b.main_skill));
+  const gap = characterLevel === null ? null : b.level - characterLevel;
+  show($("build-saida"),
+    h("h2", "", `${b.ascendancy ?? b.class}, nível ${b.level}`),
+    gap === null ? null : h("p", "dica", `Seu nível atual: ${characterLevel}. ${gap > 0 ? `Faltam ${gap} níveis para o da build.` : "Você já está no nível da build."}`),
+    b.main_skill ? h("p", "", `Skill principal: ${b.main_skill}`) : null,
+    h("h3", "", "Gemas"),
+    ...b.skill_groups.map((g, i) => h("div", `card${i === main ? " principal" : ""}${g.enabled ? "" : " desligado"}`,
+      h("strong", "", `${g.label ?? g.slot ?? "Grupo"}${i === main ? " — principal" : ""}${g.enabled ? "" : " (desligado)"}`),
+      h("ul", "", ...g.gems.map((x) => h("li", `${x.support ? "suporte" : "skill"}${x.enabled ? "" : " desligado"}`,
+        `${x.name} · nível ${x.level}, qualidade ${x.quality}%${x.support ? " (suporte)" : ""}${x.enabled ? "" : " (desligada)"}`))))),
+    h("h3", "", "Itens"),
+    ...b.items.map((i) => {
+      const copy = h("button", "", "Copiar");
+      copy.addEventListener("click", () => invoke("copy_text", { text: i.text }).then(() => (copy.textContent = "Copiado"), (e) => (copy.textContent = String(e))));
+      return h("div", "card", h("strong", "", i.slot), " ", copy, h("pre", "", i.text));
+    }),
+    b.notes.trim() ? h("div", "card", h("h3", "", "Notas"), h("pre", "", b.notes)) : null,
+  );
+}
+
+async function buildAction(action: () => Promise<Opened | null>) {
   try {
-    const b = await invoke<Build>("import_build", { text: $<HTMLTextAreaElement>("build-texto").value });
-    show(el,
-      h("h2", "", `${b.ascendancy ?? b.class}, nível ${b.level}`),
-      b.main_skill ? h("p", "", `Skill principal: ${b.main_skill}`) : null,
-      h("h3", "", "Gemas"),
-      ...b.skill_groups.map((g) => h("div", "card",
-        h("strong", "", `${g.label ?? g.slot ?? "Grupo"}${g.enabled ? "" : " (desligado)"}`),
-        h("ul", "", ...g.gems.map((x) => h("li", x.support ? "dica" : "", `${x.name} · nível ${x.level}, qualidade ${x.quality}%${x.support ? " (suporte)" : ""}${x.enabled ? "" : " (desligada)"}`))))),
-      h("h3", "", "Itens"),
-      ...b.items.map((i) => h("div", "card", h("strong", "", i.slot), h("pre", "", i.text))),
-      b.notes.trim() ? h("div", "card", h("h3", "", "Notas"), h("pre", "", b.notes)) : null,
-    );
+    const opened = await action();
+    if (opened) renderBuild(opened.build);
+    else show($("build-saida"));
+    await listBuilds(opened?.id ?? null);
   } catch (e) {
-    show(el, h("p", "erro", String(e)));
+    show($("build-saida"), h("p", "erro", String(e)));
   }
+}
+
+async function listBuilds(open: number | null) {
+  const { items } = await invoke<Saved>("builds");
+  show($("build-lista"), items.length ? h("h3", "", "Builds guardadas") : null, ...items.map((b) => {
+    const pick = h("button", b.id === open ? "aberta" : "", b.name);
+    pick.addEventListener("click", () => buildAction(() => invoke<Opened>("open_build", { id: b.id })));
+    const del = h("button", "", "Remover");
+    del.addEventListener("click", () => {
+      if (confirm(`Remover "${b.name}" das builds guardadas?`)) buildAction(() => invoke("remove_build", { id: b.id }).then(() => null));
+    });
+    return h("p", "", pick, " ", del);
+  }));
+}
+
+$("importar").addEventListener("click", () => {
+  show($("build-saida"), h("p", "dica", "Importando..."));
+  buildAction(() => invoke<Opened>("import_build", { text: $<HTMLTextAreaElement>("build-texto").value }));
 });
+// abre com a última build vista
+invoke<Saved>("builds").then((s) => (s.last === null ? listBuilds(null) : buildAction(() => invoke<Opened>("open_build", { id: s.last }))));
 
 // ---------- waystone ----------
-type Waystone = { tier: number; corrupted: boolean; mods: string[]; stats: Record<string, number | null> };
+type Waystone = { tier: number; rarity: string | { other: string }; name: string | null; item_level: number | null; corrupted: boolean; mods: string[]; stats: Record<string, number | null> };
+const rarities: Record<string, string> = { normal: "Normal", magic: "Mágico", rare: "Raro", unique: "Único" };
 const statNames: Record<string, string> = {
   revives_available: "Revives", pack_size: "Tamanho dos grupos", magic_monsters: "Monstros mágicos", rare_monsters: "Monstros raros",
   waystone_drop_chance: "Chance de waystone", item_rarity: "Raridade de itens", monster_rarity: "Raridade dos monstros",
@@ -133,10 +190,14 @@ const statNames: Record<string, string> = {
 $("ler-waystone").addEventListener("click", async () => {
   const el = $("waystone-saida");
   try {
-    const w = await invoke<Waystone>("read_waystone", { text: $<HTMLTextAreaElement>("waystone-texto").value });
-    const stats = Object.entries(w.stats).filter(([, v]) => v !== null);
+    const { waystone: w, area_level } = await invoke<{ waystone: Waystone; area_level: number | null }>("read_waystone", { text: $<HTMLTextAreaElement>("waystone-texto").value });
+    const stats = Object.entries(w.stats).filter(([k, v]) => v !== null && k !== "waystone_drop_chance");
+    const drop = w.stats.waystone_drop_chance;
+    const about = [typeof w.rarity === "string" ? rarities[w.rarity] : w.rarity.other, w.name, w.item_level === null ? null : `nível do item ${w.item_level}`].filter(Boolean).join(" · ");
     show(el, h("div", "card",
-      h("h3", "", `Tier ${w.tier}${w.corrupted ? " (corrompido)" : ""}`),
+      h("h3", "", `Tier ${w.tier}${area_level === null ? "" : ` → área de nível ${area_level}`}${w.corrupted ? " (corrompido)" : ""}`),
+      about ? h("p", "dica", about) : null,
+      drop === null || drop === undefined ? null : h("p", "destaque", `Chance de waystone: ${drop}%`),
       stats.length ? table(["Atributo", "Valor"], stats.map(([k, v]) => [statNames[k] ?? k, k === "revives_available" ? v! : `${v}%`])) : null,
       w.mods.length ? h("ul", "", ...w.mods.map((m) => h("li", "", m))) : h("p", "vazio", "Sem mods."),
     ));
@@ -157,13 +218,14 @@ $("colar-waystone").addEventListener("click", async () => {
 // ---------- configurações ----------
 const form = $<HTMLFormElement>("form-config");
 const field = (n: keyof Settings) => form.elements.namedItem(n) as HTMLInputElement;
-const keys: (keyof Settings)[] = ["log_path", "character"];
 function fillSettings(s: Settings) {
-  keys.forEach((k) => (field(k).value = s[k]));
+  field("log_path").value = s.log_path;
+  field("character").value = s.character;
+  field("on_top").checked = s.on_top;
 }
 form.addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  const s = Object.fromEntries(keys.map((k) => [k, field(k).value.trim()])) as Settings;
+  const s: Settings = { log_path: field("log_path").value.trim(), character: field("character").value.trim(), on_top: field("on_top").checked };
   try {
     await invoke("save_settings", { settings: s });
     $("config-msg").textContent = "Salvo.";
@@ -179,6 +241,26 @@ $("bug").addEventListener("click", async () => {
     alert(String(e));
   }
 });
+
+// ---------- diagnóstico ----------
+type Diagnostics = { size: number | null; count: number; last: { time: Record<string, number>; event: { kind: string } } | null };
+const kinds: Record<string, string> = { area_generated: "área gerada", area_entered: "entrou numa área", instance_connecting: "conectando à instância", level_up: "subiu de nível", death: "morte" };
+let lastSize: number | null = null;
+let grew: Date | null = null;
+setInterval(async () => {
+  if ($("config").hidden) return;
+  const d = await invoke<Diagnostics>("diagnostics");
+  // o tamanho comparado entre leituras: a data de modificação atrasa no Windows
+  if (lastSize !== null && d.size !== null && d.size > lastSize) grew = new Date();
+  lastSize = d.size;
+  const p = (n: number) => String(n).padStart(2, "0");
+  const t = d.last?.time;
+  show($("diagnostico"),
+    h("li", "", d.size === null ? "Arquivo de log: não encontrado." : `Arquivo de log: ${(d.size / 1048576).toFixed(1)} MB. ${grew ? `Cresceu pela última vez às ${grew.toLocaleTimeString("pt-BR")}.` : "Não cresceu desde que você abriu esta aba."}`),
+    h("li", "", t ? `Último evento reconhecido: ${kinds[d.last!.event.kind] ?? d.last!.event.kind}, ${p(t.day)}/${p(t.month)} às ${p(t.hour)}:${p(t.minute)}:${p(t.second)}.` : "Nenhum evento reconhecido ainda."),
+    h("li", "", `Eventos lidos desde que o app abriu o log: ${d.count} (inclui a sessão do jogo já em andamento).`),
+  );
+}, 2000);
 
 // ---------- atualização ----------
 type Update = { version: string; notes: string | null };

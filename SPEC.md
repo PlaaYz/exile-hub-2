@@ -307,3 +307,12 @@ Toda regra de jogo fica nos crates; a UI só mostra estado e chama comandos.
 - Jogo reiniciado (pid novo) não conta como tempo de mapa ou chefe; histórico com teto de 100.
 - Aba Endgame lê um waystone colado (só texto em inglês).
 - Em aberto: linha de morte em pt-BR nunca vista no log; dados de chefes.
+
+## 0.4.0 (2026-12-22)
+
+- `<app_data>/history.json`: progresso e histórico por personagem, com o cursor do último evento contado; `builds.json`: builds importadas (XML).
+- Arquivo ilegível é copiado para `*.corrompido` antes de recomeçar.
+- Fechar a janela esconde na bandeja; sair é pelo menu do ícone. Posição/tamanho lembrados; "sempre no topo" opcional.
+- Waystone: rótulos pt-BR como o Exiled-Exchange-2 os lê; ainda não conferidos com item copiado neste PC.
+- Chefes não têm mais "resultado": o log não prova a morte do chefe.
+- Em aberto: linha de morte em pt-BR, dados e ids de chefes (bosses.json 4.5.0b), zonas sem objetivo.
