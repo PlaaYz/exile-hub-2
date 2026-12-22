@@ -1,8 +1,10 @@
 //! Segue o log e alimenta os trackers.
 use crate::*;
-use eh2_core::{DEFAULT_TICK, EventBus, LogTailer, paths};
+use eh2_core::{AreaKind, DEFAULT_TICK, LogTailer, parse_line, paths, system_message};
+use tauri_plugin_notification::NotificationExt;
 
-// ---------- log ----------
+/// Modelos de mensagem do sistema que o app não reconhece (só na memória, só na tela).
+const UNKNOWN_MAX: usize = 100;
 
 pub(crate) fn start_log(app: &AppHandle) {
     let st = app.state::<AppState>();
@@ -14,6 +16,7 @@ pub(crate) fn start_log(app: &AppHandle) {
     std::mem::replace(&mut *lock(&st.log_stop), stop.clone()).store(true, Ordering::Relaxed);
     *lock(&st.log_path) = path.clone();
     lock(&st.recent).clear();
+    lock(&st.unknown).clear();
     *lock(&st.seen) = (0, None);
     states.clear();
 
@@ -24,60 +27,150 @@ pub(crate) fn start_log(app: &AppHandle) {
     };
     keep(&st, &trackers);
     publish(app, &mut states, &trackers);
+    emit_profile(app);
     let _ = app.emit("log://status", path.as_ref().map(|p| p.display().to_string()));
     drop(states);
     let Some(path) = path else { return };
 
-    let bus = EventBus::new();
-    let rx = bus.subscribe();
-    let pump_stop = stop.clone();
-    thread::spawn(move || bus.pump(LogTailer::open_session(path), DEFAULT_TICK, &pump_stop));
     let app = app.clone();
     thread::spawn(move || {
-        while let Ok(first) = rx.recv() {
-            let st = app.state::<AppState>();
-            let mut states = lock(&st.states);
-            if stop.load(Ordering::Relaxed) {
-                break;
-            }
-            // tudo o que já está na fila (a releitura da sessão ao abrir) vira um só estado para a tela
-            for rec in std::iter::once(first).chain(rx.try_iter()) {
-                if !matches!(rec.event, GameEvent::Whisper { .. }) {
-                    let mut seen = lock(&st.seen);
-                    seen.0 += 1;
-                    seen.1 = Some((*rec).clone());
-                    let mut recent = lock(&st.recent);
-                    if recent.len() == RECENT_EVENTS {
-                        recent.pop_front();
-                    }
-                    recent.push_back((*rec).clone());
+        let mut tailer = LogTailer::open_session(path);
+        // o primeiro lote é a releitura da sessão: não avisa zona nova por ele
+        let mut replay = true;
+        let mut pending_area: Option<String> = None;
+        while !stop.load(Ordering::Relaxed) {
+            // erro de leitura (arquivo ocupado, jogo ainda não instalado) é tentado de novo no próximo giro
+            let lines = tailer.poll_lines().unwrap_or_default();
+            if !lines.is_empty() {
+                let st = app.state::<AppState>();
+                let mut states = lock(&st.states);
+                if stop.load(Ordering::Relaxed) {
+                    break;
                 }
-                trackers.apply(&rec, &character);
+                let zone_before = zone_name(&states);
+                for line in &lines {
+                    let Some(rec) = parse_line(line) else {
+                        if let Some(body) = system_message(line) {
+                            note_unknown(&mut lock(&st.unknown), body);
+                        }
+                        continue;
+                    };
+                    note_area(&st, &rec.event, &mut pending_area);
+                    if !matches!(rec.event, GameEvent::Whisper { .. }) {
+                        let mut seen = lock(&st.seen);
+                        seen.0 += 1;
+                        seen.1 = Some(rec.clone());
+                        let mut recent = lock(&st.recent);
+                        if recent.len() == RECENT_EVENTS {
+                            recent.pop_front();
+                        }
+                        recent.push_back(rec.clone());
+                    }
+                    trackers.apply(&rec, &character);
+                }
+                keep(&st, &trackers);
+                publish(&app, &mut states, &trackers);
+                let zone = zone_name(&states);
+                if !replay
+                    && zone != zone_before
+                    && lock(&st.settings).notify
+                    && let Some(zone) = zone
+                {
+                    let _ = app.notification().builder().title("Exile Hub 2").body(zone).show();
+                }
+                replay = false;
             }
-            keep(&st, &trackers);
-            publish(&app, &mut states, &trackers);
+            thread::sleep(DEFAULT_TICK);
         }
     });
 }
 
-/// Manda para a tela o que mudou.
+fn zone_name(states: &serde_json::Map<String, Value>) -> Option<String> {
+    let c = states.get("campaign")?;
+    Some(format!("Ato {} — {}", c["act"], c["zone"]["name"].as_str()?))
+}
+
+/// Guarda o modelo (números viram N) e quantas vezes apareceu.
+fn note_unknown(list: &mut Vec<(String, u32)>, body: &str) {
+    let mut key = String::new();
+    for c in body.chars().take(200) {
+        match c.is_ascii_digit() {
+            true if key.ends_with('N') => {}
+            true => key.push('N'),
+            false => key.push(c),
+        }
+    }
+    match list.iter_mut().find(|(k, _)| *k == key) {
+        Some(e) => e.1 += 1,
+        None => {
+            if list.len() == UNKNOWN_MAX {
+                list.remove(0);
+            }
+            list.push((key, 1));
+        }
+    }
+}
+
+/// Área fora dos três arquivos de dados: id e nome de cena são o que falta para completá-los.
+fn note_area(st: &AppState, event: &GameEvent, pending: &mut Option<String>) {
+    match event {
+        GameEvent::AreaGenerated { area_id, area_kind, .. } => {
+            let town = matches!(area_kind, AreaKind::Town | AreaKind::Hideout);
+            *pending = (!town && !st.data.knows(area_id)).then(|| area_id.clone());
+        }
+        GameEvent::AreaEntered { name } => {
+            if let Some(id) = pending.take() {
+                lock(&st.history).add_unknown_area(id, name.clone());
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Manda para a tela o que mudou e atualiza o texto do ícone na bandeja.
 pub(crate) fn publish(app: &AppHandle, states: &mut serde_json::Map<String, Value>, t: &Trackers) {
+    let mut changed = false;
     for (id, state) in [("campaign", json!(t.campaign.state())), ("endgame", json!(t.endgame.state())), ("bosses", json!(t.bosses.state()))]
     {
         if states.get(id) != Some(&state) {
             let _ = app.emit(&format!("{id}://state"), &state);
             states.insert(id.into(), state);
+            changed = true;
         }
     }
+    if changed {
+        set_tooltip(app, &tooltip(states));
+    }
+}
+
+/// "No mapa: X (desde 22:10)" não envelhece como um cronômetro envelheceria.
+fn tooltip(states: &serde_json::Map<String, Value>) -> String {
+    let map = states.get("endgame").filter(|e| e["in_map"] == true).map(|e| &e["current"]);
+    if let Some(m) = map {
+        let name = m["name"].as_str().or(m["area_id"].as_str()).unwrap_or("?");
+        return format!("No mapa: {name} (desde {:02}:{:02})", m["started"]["hour"], m["started"]["minute"]);
+    }
+    zone_name(states).unwrap_or_else(|| "Exile Hub 2".into())
 }
 
 /// Grava o progresso do personagem atual.
 pub(crate) fn keep(st: &AppState, t: &Trackers) {
     let mut history = lock(&st.history);
     history.put(t.save());
+    save_history(st, &history);
+}
+
+pub(crate) fn save_history(st: &AppState, history: &Store) {
     if st.history_writable
-        && let Err(e) = store::write_json(&st.dir.join("history.json"), &*history)
+        && let Err(e) = store::write_json(&st.dir.join("history.json"), history)
     {
-        eprintln!("histórico: {e}");
+        log_error(&format!("histórico: {e}"));
     }
+}
+
+/// Checklist, build e anotações do personagem atual.
+pub(crate) fn emit_profile(app: &AppHandle) {
+    let st = app.state::<AppState>();
+    let view = lock(&st.history).profile_view();
+    let _ = app.emit("profile://state", view);
 }

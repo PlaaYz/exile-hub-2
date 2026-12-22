@@ -20,6 +20,12 @@ pub struct Settings {
     pub character: String,
     /// Janela sempre por cima das outras.
     pub on_top: bool,
+    /// Esconde passos e bônus até clicar.
+    pub no_spoiler: bool,
+    /// Ctrl+Shift+H mostra ou esconde a janela.
+    pub hotkey: bool,
+    /// Aviso do Windows ao entrar numa zona da campanha.
+    pub notify: bool,
 }
 
 impl Settings {
@@ -33,7 +39,9 @@ impl Settings {
 pub fn is_other_player(event: &GameEvent, me: &str) -> bool {
     let me = me.trim();
     match event {
-        GameEvent::LevelUp { character, .. } | GameEvent::Death { character } => !me.is_empty() && !character.eq_ignore_ascii_case(me),
+        GameEvent::LevelUp { character, .. } | GameEvent::Death { character } => {
+            !me.is_empty() && character.to_lowercase() != me.to_lowercase()
+        }
         _ => false,
     }
 }
@@ -137,12 +145,102 @@ pub fn data_to_write(name: &str, text: &str, current: u64) -> Option<String> {
     data_version(name, text).ok().filter(|_| revision(text) > current)
 }
 
+/// O que muda entre duas builds: gemas que só uma tem e slots com itens diferentes.
+pub fn compare_builds(a: &eh2_builds::Build, b: &eh2_builds::Build) -> serde_json::Value {
+    let gems = |x: &eh2_builds::Build| -> std::collections::BTreeSet<String> {
+        x.skill_groups
+            .iter()
+            .filter(|g| g.enabled)
+            .flat_map(|g| &g.gems)
+            .filter(|g| g.enabled)
+            .map(|g| format!("{} (nível {}, {}%)", g.name, g.level, g.quality))
+            .collect()
+    };
+    let items = |x: &eh2_builds::Build| -> std::collections::BTreeMap<String, String> {
+        x.items.iter().map(|i| (i.slot.clone(), i.text.clone())).collect()
+    };
+    let (ga, gb, ia, ib) = (gems(a), gems(b), items(a), items(b));
+    let slots: std::collections::BTreeSet<&String> = ia.keys().chain(ib.keys()).filter(|s| ia.get(*s) != ib.get(*s)).collect();
+    let title = |t: Option<&String>| t.and_then(|t| eh2_core::parse_item_text(t)).map(|i| i.name.unwrap_or(i.base));
+    serde_json::json!({
+        "only_a": ga.difference(&gb).collect::<Vec<_>>(),
+        "only_b": gb.difference(&ga).collect::<Vec<_>>(),
+        "items": slots.iter().map(|s| serde_json::json!({ "slot": s, "a": title(ia.get(*s)), "b": title(ib.get(*s)) })).collect::<Vec<_>>(),
+    })
+}
+
+/// CSV para o Excel em português: `;` e BOM.
+pub fn maps_csv(history: &[serde_json::Value]) -> String {
+    let mut out = String::from("\u{feff}data;hora;mapa;nivel;tier;segundos;mortes\r\n");
+    for m in history {
+        let t = &m["started"];
+        let name = m["name"].as_str().or(m["area_id"].as_str()).unwrap_or("");
+        // um nome começando com =+-@ viraria fórmula
+        let name = if name.starts_with(['=', '+', '-', '@']) { format!("'{name}") } else { name.to_owned() };
+        out += &format!(
+            "{:04}-{:02}-{:02};{:02}:{:02};{};{};{};{};{}\r\n",
+            t["year"].as_u64().unwrap_or(0),
+            t["month"].as_u64().unwrap_or(0),
+            t["day"].as_u64().unwrap_or(0),
+            t["hour"].as_u64().unwrap_or(0),
+            t["minute"].as_u64().unwrap_or(0),
+            name.replace(';', ","),
+            m["area_level"],
+            m["tier"].as_u64().map(|v| v.to_string()).unwrap_or_default(),
+            m["duration_secs"],
+            m["deaths"],
+        );
+    }
+    out
+}
+
+/// `AAAA-MM-DD HH:MM:SS` UTC de um instante Unix (calendário de Howard Hinnant).
+pub fn utc(secs: u64) -> String {
+    let (days, rem) = ((secs / 86_400) as i64, secs % 86_400);
+    let z = days + 719_468;
+    let era = z / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02} {:02}:{:02}:{:02}", rem / 3600, rem / 60 % 60, rem % 60)
+}
+
+/// O arquivo de erros não cresce sem fim: passando do teto, fica a metade mais nova.
+const LOG_MAX: usize = 128 * 1024;
+
+pub fn append_log(path: &Path, line: &str) {
+    let mut text = std::fs::read_to_string(path).unwrap_or_default();
+    text += line;
+    text.push('\n');
+    if text.len() > LOG_MAX {
+        let mut from = text.len() - LOG_MAX / 2;
+        while !text.is_char_boundary(from) {
+            from += 1;
+        }
+        text.drain(..from);
+    }
+    let _ = std::fs::write(path, text);
+}
+
 pub struct GameData {
     pub route: Route,
     pub endgame: EndgameData,
     pub bosses: Bosses,
     /// (arquivo, game_version, veio do override)
     pub versions: Vec<(String, String, bool)>,
+}
+
+impl GameData {
+    /// A área está em algum dos arquivos de dados.
+    pub fn knows(&self, id: &str) -> bool {
+        let id = id.strip_suffix("_Quest").unwrap_or(id);
+        self.route.acts.iter().flat_map(|a| &a.zones).any(|z| z.area_id == id)
+            || self.endgame.map(id).is_some()
+            || self.bosses.pinnacles.iter().any(|p| p.area_id == id)
+    }
 }
 
 pub fn load_all(dir: &Path) -> Result<GameData, String> {
@@ -283,5 +381,19 @@ mod tests {
     fn settings_default_and_broken_file() {
         let s = Settings::load(Path::new("nao-existe.json"));
         assert_eq!(s, Settings::default());
+    }
+
+    #[test]
+    fn csv_dates_and_log_cap() {
+        let m = serde_json::json!({ "started": { "year": 2026, "month": 5, "day": 19, "hour": 9, "minute": 5 }, "area_id": "=x", "name": null, "area_level": 79, "tier": null, "duration_secs": 60, "deaths": 1 });
+        assert!(maps_csv(&[m]).ends_with("2026-05-19;09:05;'=x;79;;60;1\r\n"));
+        assert_eq!(utc(0), "1970-01-01 00:00:00");
+        assert_eq!(utc(1_767_225_600 + 3661), "2026-01-01 01:01:01");
+        let file = std::env::temp_dir().join(format!("eh2-log-{}.txt", std::process::id()));
+        for _ in 0..3000 {
+            append_log(&file, &"é".repeat(40));
+        }
+        assert!(std::fs::metadata(&file).unwrap().len() < LOG_MAX as u64 + 100);
+        std::fs::remove_file(file).unwrap();
     }
 }

@@ -6,6 +6,7 @@ mod commands;
 mod logic;
 mod net;
 mod store;
+mod support;
 mod tracking;
 mod window;
 
@@ -31,6 +32,17 @@ pub(crate) use net::*;
 pub(crate) use tracking::*;
 pub(crate) use window::*;
 
+/// Erros que não aparecem na tela (o app não tem console).
+pub(crate) const ERROR_LOG: &str = "eh2-app.log";
+static APP_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+pub(crate) fn log_error(msg: &str) {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    if let Some(dir) = APP_DIR.get() {
+        logic::append_log(&dir.join(ERROR_LOG), &format!("{} UTC {msg}", logic::utc(secs)));
+    }
+}
+
 struct AppState {
     dir: PathBuf,
     data: GameData,
@@ -47,6 +59,8 @@ struct AppState {
     builds: Mutex<BuildList>,
     /// Eventos reconhecidos desde que o log foi aberto (conta a releitura da sessão) e o último deles.
     seen: Mutex<(u64, Option<LogRecord>)>,
+    unknown: Mutex<Vec<(String, u32)>>,
+    update_error: Mutex<Option<String>>,
     /// Versão nova achada ao abrir ({version, notes}), para a janela que carregar depois do evento.
     update: Mutex<Option<Value>>,
 }
@@ -67,10 +81,13 @@ fn main() {
         // primeiro plugin: a segunda abertura só traz a janela que já existe e sai (um LogTailer)
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(window_flags()).build())
+        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(window_flags()).with_denylist(&["mini"]).build())
+        .plugin(shortcut_plugin())
+        .plugin(tauri_plugin_notification::init())
         .on_window_event(|window, event| {
             // fechar só esconde: o log continua sendo lido; sair é pelo menu da bandeja
             if let WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == "main"
                 && TRAY_OK.load(Ordering::Relaxed)
             {
                 api.prevent_close();
@@ -87,13 +104,14 @@ fn main() {
             let history = store::read_json(&dir.join("history.json"));
             let builds = store::read_json(&dir.join("builds.json"));
             let (history_writable, builds_writable) = (history.is_ok(), builds.is_ok());
-            let on_top = settings.on_top;
             app.manage(AppState {
                 history: Mutex::new(history.unwrap_or_default()),
                 builds: Mutex::new(builds.unwrap_or_default()),
                 history_writable,
                 builds_writable,
                 seen: Mutex::default(),
+                unknown: Mutex::default(),
+                update_error: Mutex::default(),
                 dir,
                 data,
                 settings: Mutex::new(settings),
@@ -107,11 +125,14 @@ fn main() {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_focus();
             }
-            set_on_top(app.handle(), on_top);
             // sem bandeja o app ainda funciona; fechar a janela encerra
             match tray(app.handle()) {
                 Ok(()) => TRAY_OK.store(true, Ordering::Relaxed),
                 Err(e) => error_log(&format!("Exile Hub 2 sem ícone na bandeja: {e}")),
+            }
+            let _ = APP_DIR.set(app.state::<AppState>().dir.clone());
+            if let Err(e) = apply_window_settings(app.handle()) {
+                log_error(&e);
             }
             start_log(app.handle());
             tauri::async_runtime::spawn(check_app_update(app.handle().clone()));
@@ -121,13 +142,27 @@ fn main() {
                 let app = app.handle().clone();
                 tauri::async_runtime::spawn_blocking(move || {
                     if let Err(e) = update_data_files(&app) {
-                        eprintln!("dados: {e}");
+                        log_error(&format!("dados: {e}"));
                     }
                 });
             }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            support::profile,
+            support::toggle_mark,
+            support::set_character_build,
+            support::set_map_note,
+            support::toggle_gem,
+            support::compare_builds,
+            support::export_csv,
+            support::export_builds,
+            support::import_builds,
+            support::backup,
+            support::list_backups,
+            support::restore_backup,
+            support::open_data_dir,
+            window::toggle_mini,
             commands::snapshot,
             commands::save_settings,
             commands::import_build,
@@ -135,7 +170,7 @@ fn main() {
             commands::open_build,
             commands::remove_build,
             commands::copy_text,
-            commands::diagnostics,
+            support::diagnostics,
             commands::install_update,
             commands::update_data,
             commands::bug_report,

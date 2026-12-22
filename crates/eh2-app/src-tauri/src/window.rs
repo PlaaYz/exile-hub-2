@@ -1,10 +1,15 @@
 //! Janela e ícone na bandeja.
 use crate::*;
+use tauri::{WebviewUrl, WebviewWindowBuilder};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
 };
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_window_state::StateFlags;
+
+const HOTKEY: &str = "CommandOrControl+Shift+H";
+const TRAY_ID: &str = "main";
 
 // ---------- janela e bandeja ----------
 
@@ -33,13 +38,22 @@ pub(crate) static TRAY_OK: AtomicBool = AtomicBool::new(false);
 pub(crate) fn tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Abrir", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
-    let mut tray = TrayIconBuilder::new()
+    let mini = MenuItem::with_id(app, "mini", "Modo compacto", true, None::<&str>)?;
+    let mut tray = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Exile Hub 2")
-        .menu(&Menu::with_items(app, &[&open, &quit])?)
+        .menu(&Menu::with_items(app, &[&open, &mini, &quit])?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id().as_ref() {
             "open" => show_window(app),
             "quit" => app.exit(0),
+            "mini" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = toggle_mini(app).await {
+                        log_error(&e);
+                    }
+                });
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, e| {
@@ -51,5 +65,55 @@ pub(crate) fn tray(app: &AppHandle) -> tauri::Result<()> {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
+    Ok(())
+}
+
+pub(crate) fn set_tooltip(app: &AppHandle, text: &str) {
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_tooltip(Some(text));
+    }
+}
+
+/// Janela pequena à parte: a principal mantém o tamanho dela.
+#[tauri::command]
+pub(crate) async fn toggle_mini(app: AppHandle) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window("mini") {
+        return w.close().map_err(|e| e.to_string());
+    }
+    WebviewWindowBuilder::new(&app, "mini", WebviewUrl::App("index.html#mini".into()))
+        .title("Exile Hub 2 — compacto")
+        .inner_size(320.0, 170.0)
+        .min_inner_size(240.0, 120.0)
+        .always_on_top(true)
+        .build()
+        .map(|_| ())
+        .map_err(|e| format!("Não deu para abrir o modo compacto: {e}"))
+}
+
+pub(crate) fn shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri_plugin_global_shortcut::Builder::new()
+        .with_handler(|app, _, event| {
+            if event.state() != ShortcutState::Pressed {
+                return;
+            }
+            match app.get_webview_window("main") {
+                Some(w) if w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) => {
+                    let _ = w.hide();
+                }
+                _ => show_window(app),
+            }
+        })
+        .build()
+}
+
+/// "Sempre no topo" e o atalho. O erro é o atalho já usado por outro programa: o resto vale.
+pub(crate) fn apply_window_settings(app: &AppHandle) -> Result<(), String> {
+    let settings = lock(&app.state::<AppState>().settings).clone();
+    set_on_top(app, settings.on_top);
+    let keys = app.global_shortcut();
+    let _ = keys.unregister_all();
+    if settings.hotkey {
+        keys.register(HOTKEY).map_err(|e| format!("Salvo, mas o atalho Ctrl+Shift+H não pôde ser registrado: {e}"))?;
+    }
     Ok(())
 }

@@ -51,7 +51,12 @@ pub(crate) async fn check_app_update(app: AppHandle) {
             let _ = app.emit("update://available", info);
         }
         Ok(None) => {}
-        Err(e) => eprintln!("updater: {e}"),
+        Err(e) => {
+            let text = format!("Não deu para checar atualização: {e}");
+            log_error(&text);
+            *lock(&app.state::<AppState>().update_error) = Some(text.clone());
+            let _ = app.emit("update://error", text);
+        }
     }
 }
 

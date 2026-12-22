@@ -30,6 +30,12 @@
       "nsis"
     ],
     "createUpdaterArtifacts": true,
+    "publisher": "PlaaYz",
+    "windows": {
+      "nsis": {
+        "languages": ["PortugueseBR"]
+      }
+    },
     "icon": [
       "icons/icon.ico",
       "icons/icon.png"

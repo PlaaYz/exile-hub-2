@@ -13,6 +13,7 @@ pub(crate) fn snapshot(st: State<'_, AppState>) -> Value {
         "log_path": lock(&st.log_path).as_ref().map(|p| p.display().to_string()),
         "states": *lock(&st.states),
         "update": lock(&st.update).clone(),
+        "update_error": lock(&st.update_error).clone(),
         "data": st.data.versions.iter().map(|(n, v, o)| json!({ "name": n, "game_version": v, "local": o })).collect::<Vec<_>>(),
     })
 }
@@ -23,13 +24,13 @@ pub(crate) fn save_settings(app: AppHandle, st: State<'_, AppState>, settings: S
     let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
     std::fs::write(st.dir.join("settings.json"), text).map_err(|e| format!("Não deu para salvar as configurações: {e}"))?;
     let restart = settings.log_path != old.log_path || settings.character != old.character;
-    set_on_top(&app, settings.on_top);
     *lock(&st.settings) = settings;
+    let window = apply_window_settings(&app);
     // reiniciar zera os trackers: só se o log ou o personagem mudou, ou o log ainda não foi achado
     if restart || lock(&st.log_path).is_none() {
         start_log(&app);
     }
-    Ok(())
+    window
 }
 
 /// Código do PoB, XML ou link de um site conhecido (o app baixa só esses). A build fica guardada.
@@ -61,7 +62,16 @@ pub(crate) async fn import_build(app: AppHandle, text: String) -> Result<Value, 
     let id = next.add(name, xml);
     save_builds(&st, &next)?;
     *list = next;
-    Ok(json!({ "id": id, "build": build }))
+    Ok(build_view(id, &build, &Default::default()))
+}
+
+/// A build com o cabeçalho de cada item já separado.
+fn build_view(id: u64, build: &eh2_builds::Build, done_gems: &std::collections::BTreeSet<String>) -> Value {
+    let items: Vec<Value> =
+        build.items.iter().map(|i| json!({ "slot": i.slot, "text": i.text, "head": eh2_core::parse_item_text(&i.text) })).collect();
+    let mut view = json!({ "id": id, "build": build, "done_gems": done_gems });
+    view["build"]["items"] = items.into();
+    view
 }
 
 #[tauri::command]
@@ -73,7 +83,8 @@ pub(crate) fn builds(st: State<'_, AppState>) -> Value {
 #[tauri::command]
 pub(crate) fn open_build(st: State<'_, AppState>, id: u64) -> Result<Value, String> {
     let mut list = lock(&st.builds);
-    let xml = list.builds.iter().find(|b| b.id == id).map(|b| b.xml.clone()).ok_or("Essa build não está mais guardada.")?;
+    let saved = list.builds.iter().find(|b| b.id == id).ok_or("Essa build não está mais guardada.")?;
+    let (xml, done_gems) = (saved.xml.clone(), saved.done_gems.clone());
     let build = eh2_builds::Build::from_xml(&xml).map_err(|e| e.to_string())?;
     // lembrar a última aberta não é motivo para não mostrar a build
     let mut next = list.clone();
@@ -81,16 +92,23 @@ pub(crate) fn open_build(st: State<'_, AppState>, id: u64) -> Result<Value, Stri
     if save_builds(&st, &next).is_ok() {
         *list = next;
     }
-    Ok(json!({ "id": id, "build": build }))
+    Ok(build_view(id, &build, &done_gems))
 }
 
 #[tauri::command]
-pub(crate) fn remove_build(st: State<'_, AppState>, id: u64) -> Result<(), String> {
+pub(crate) fn remove_build(app: AppHandle, st: State<'_, AppState>, id: u64) -> Result<(), String> {
     let mut list = lock(&st.builds);
     let mut next = list.clone();
     next.remove(id);
     save_builds(&st, &next)?;
     *list = next;
+    // nenhum personagem continua apontando para a build removida
+    {
+        let mut history = lock(&st.history);
+        history.profiles.values_mut().filter(|p| p.build == Some(id)).for_each(|p| p.build = None);
+        save_history(&st, &history);
+    }
+    emit_profile(&app);
     Ok(())
 }
 
@@ -107,25 +125,18 @@ pub(crate) fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
     app.clipboard().write_text(text).map_err(|e| format!("Não deu para copiar: {e}"))
 }
 
-#[tauri::command]
-pub(crate) fn diagnostics(st: State<'_, AppState>) -> Value {
-    let size = lock(&st.log_path).as_ref().and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len());
-    let seen = lock(&st.seen);
-    json!({ "size": size, "count": seen.0, "last": seen.1 })
-}
-
-/// Área de transferência, só quando o usuário clica em "Colar e ler".
-#[tauri::command]
-pub(crate) fn clipboard_text(app: AppHandle) -> Result<String, String> {
-    app.clipboard().read_text().map_err(|e| format!("Não deu para ler a área de transferência: {e}"))
-}
-
 /// Texto de um waystone copiado no jogo (Ctrl+C). O app só lê o que o usuário colou.
 #[tauri::command]
-pub(crate) fn read_waystone(st: State<'_, AppState>, text: String) -> Result<Value, String> {
+pub(crate) fn read_waystone(app: AppHandle, st: State<'_, AppState>, text: String) -> Result<Value, String> {
     let w = eh2_core::parse_item_text(&text)
         .and_then(|item| eh2_endgame::parse_waystone(&item))
         .ok_or("Não reconheci um waystone nesse texto.")?;
+    {
+        let mut history = lock(&st.history);
+        history.add_waystone(&text);
+        save_history(&st, &history);
+    }
+    emit_profile(&app);
     Ok(json!({ "area_level": st.data.endgame.area_level(w.tier), "waystone": w }))
 }
 
@@ -152,4 +163,10 @@ pub(crate) fn bug_report(app: AppHandle, st: State<'_, AppState>) -> Result<Stri
     std::fs::write(&file, &text).map_err(|e| format!("Não deu para salvar o relatório: {e}"))?;
     app.clipboard().write_text(text).map_err(|e| format!("Relatório salvo, mas não deu para copiar: {e}"))?;
     Ok(file.display().to_string())
+}
+
+/// Área de transferência, só quando o usuário clica em "Colar e ler".
+#[tauri::command]
+pub(crate) fn clipboard_text(app: AppHandle) -> Result<String, String> {
+    app.clipboard().read_text().map_err(|e| format!("Não deu para ler a área de transferência: {e}"))
 }

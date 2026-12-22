@@ -1,5 +1,8 @@
 //! O que o app lembra entre aberturas: progresso e histórico por personagem, e as builds importadas.
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 use eh2_bosses::BossTracker;
 use eh2_campaign::CampaignTracker;
@@ -35,18 +38,57 @@ pub struct Saved {
 pub struct Store {
     pub characters: BTreeMap<String, Saved>,
     pub active: String,
+    /// O que o usuário marcou; fica fora de `Saved`, que os trackers regravam a cada evento.
+    pub profiles: BTreeMap<String, Profile>,
+    pub unknown_areas: Vec<UnknownArea>,
+    /// Textos dos últimos waystones lidos, o mais novo primeiro.
+    pub waystones: Vec<String>,
 }
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Profile {
+    /// O nome como foi digitado (a chave é em minúsculas).
+    pub display: String,
+    /// Chaves dos passos e bônus marcados.
+    pub done: BTreeSet<String>,
+    pub build: Option<u64>,
+    /// Waystone anotado num mapa (`area_id:seed`).
+    pub map_notes: BTreeMap<String, MapNote>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MapNote {
+    pub tier: u8,
+    pub mods: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UnknownArea {
+    pub id: String,
+    pub name: String,
+}
+
+const UNKNOWN_AREAS_MAX: usize = 100;
+const WAYSTONES_MAX: usize = 10;
+const MAP_NOTES_MAX: usize = 100;
 
 impl Store {
     /// O estado do personagem `name`, que passa a ser o ativo.
     pub fn switch(&mut self, name: &str) -> Saved {
-        let name = name.trim().to_lowercase();
+        let typed = name.trim().to_owned();
+        let name = typed.to_lowercase();
         if name != self.active {
             let read_until = self.characters.get(&self.active).map(|s| s.cursor).unwrap_or_default();
             if self.active.is_empty() && !self.characters.contains_key(&name) {
                 // primeiro nome digitado: o que já foi contado é dele
                 if let Some(s) = self.characters.remove("") {
                     self.characters.insert(name.clone(), s);
+                }
+                if let Some(p) = self.profiles.remove("") {
+                    self.profiles.insert(name.clone(), p);
                 }
             } else {
                 // o que o outro personagem jogou não vira deste; o tempo parado não conta como mapa nem luta
@@ -57,7 +99,53 @@ impl Store {
             }
             self.active = name;
         }
+        if !typed.is_empty() {
+            self.profile().display = typed;
+        }
         self.characters.get(&self.active).cloned().unwrap_or_default()
+    }
+
+    pub fn profile(&mut self) -> &mut Profile {
+        self.profiles.entry(self.active.clone()).or_default()
+    }
+
+    /// Os nomes já usados, como foram digitados.
+    pub fn names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.characters.keys().chain(self.profiles.keys()).filter(|k| !k.is_empty()).cloned().collect();
+        names.sort();
+        names.dedup();
+        names
+            .iter()
+            .map(|k| self.profiles.get(k).map(|p| p.display.clone()).filter(|d| !d.is_empty()).unwrap_or_else(|| k.clone()))
+            .collect()
+    }
+
+    pub fn profile_view(&mut self) -> serde_json::Value {
+        let names = self.names();
+        serde_json::json!({ "profile": self.profile(), "characters": names, "waystones": self.waystones, "unknown_areas": self.unknown_areas })
+    }
+
+    pub fn add_unknown_area(&mut self, id: String, name: String) {
+        if !self.unknown_areas.iter().any(|a| a.id == id) {
+            if self.unknown_areas.len() == UNKNOWN_AREAS_MAX {
+                self.unknown_areas.remove(0);
+            }
+            self.unknown_areas.push(UnknownArea { id, name });
+        }
+    }
+
+    pub fn add_waystone(&mut self, text: &str) {
+        self.waystones.retain(|w| w != text);
+        self.waystones.insert(0, text.to_owned());
+        self.waystones.truncate(WAYSTONES_MAX);
+    }
+
+    pub fn note_map(&mut self, key: String, note: MapNote) {
+        let notes = &mut self.profile().map_notes;
+        notes.insert(key, note);
+        while notes.len() > MAP_NOTES_MAX {
+            notes.pop_first();
+        }
     }
 
     pub fn put(&mut self, saved: Saved) {
@@ -155,6 +243,8 @@ pub struct BuildList {
     pub builds: Vec<SavedBuild>,
     /// A última aberta.
     pub last: Option<u64>,
+    /// Ids não se repetem, mesmo depois de remover a última build.
+    pub next_id: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -162,6 +252,9 @@ pub struct SavedBuild {
     pub id: u64,
     pub name: String,
     pub xml: String,
+    /// Gemas marcadas como prontas (`grupo-posição`).
+    #[serde(default)]
+    pub done_gems: BTreeSet<String>,
 }
 
 impl BuildList {
@@ -170,8 +263,9 @@ impl BuildList {
         let id = match self.builds.iter().find(|b| b.xml == xml) {
             Some(b) => b.id,
             None => {
-                let id = self.builds.iter().map(|b| b.id).max().unwrap_or(0) + 1;
-                self.builds.push(SavedBuild { id, name, xml });
+                let id = self.next_id.max(self.builds.iter().map(|b| b.id).max().unwrap_or(0) + 1);
+                self.next_id = id + 1;
+                self.builds.push(SavedBuild { id, name, xml, done_gems: BTreeSet::new() });
                 id
             }
         };
@@ -256,6 +350,47 @@ mod tests {
         // jogo aberto de novo com o relógio mais cedo que o já contado
         again.apply(&line(2, "08:00:00", "MapWoodland"), "");
         assert_eq!(again.endgame.state().history.len(), 2);
+    }
+
+    #[test]
+    fn files_saved_by_older_versions_still_load() {
+        for text in [include_str!("fixtures/history-0.4.0.json"), include_str!("fixtures/history-0.4.1.json")] {
+            let mut store: Store = serde_json::from_str(text).unwrap();
+            let saved = store.switch("Exile");
+            assert_eq!((saved.endgame.history.len(), saved.bosses.history.len()), (1, 1));
+        }
+        let builds: BuildList = serde_json::from_str(include_str!("fixtures/builds-0.4.1.json")).unwrap();
+        assert_eq!(builds.builds.len(), 1);
+    }
+
+    /// A tela lê estes campos: renomear um sem perceber quebra a janela.
+    #[test]
+    fn state_fields_the_window_reads() {
+        let data = data();
+        let mut t = Trackers::new(&data, Saved::default());
+        feed(&mut t, "Exile");
+        let keys = |v: serde_json::Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>().join(" ");
+        assert_eq!(
+            keys(serde_json::to_value(t.campaign.state()).unwrap()),
+            "act act_bonuses act_zones acts area_level character_level level_gap location next_zone zone"
+        );
+        assert_eq!(keys(serde_json::to_value(t.endgame.state()).unwrap()), "by_map current days history in_map summary");
+        assert_eq!(keys(serde_json::to_value(t.bosses.state()).unwrap()), "current history in_arena per_boss summary");
+    }
+
+    #[test]
+    fn marks_survive_tracker_saves_and_ids_are_not_reused() {
+        let mut store = Store::default();
+        store.switch("");
+        store.profile().done.insert("G1_1|x".into());
+        store.switch("Exile");
+        store.put(Saved::default());
+        assert!(store.profile().done.contains("G1_1|x"));
+        assert_eq!(store.names(), ["Exile"]);
+        let mut l = BuildList::default();
+        let a = l.add("a".into(), "<a/>".into());
+        l.remove(a);
+        assert_ne!(l.add("b".into(), "<b/>".into()), a);
     }
 
     #[test]
