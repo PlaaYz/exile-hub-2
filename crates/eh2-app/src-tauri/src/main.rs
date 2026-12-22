@@ -2,11 +2,13 @@
 #![windows_subsystem = "windows"]
 //! Liga os crates na janela: log -> trackers -> eventos Tauri, builds,
 //! configurações e relatório de bug. Nenhuma regra de jogo aqui; o app nunca simula tecla nem clique.
+mod backup;
 mod commands;
+mod diagnostics;
 mod logic;
+mod marks;
 mod net;
 mod store;
-mod support;
 mod tracking;
 mod window;
 
@@ -149,19 +151,19 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            support::profile,
-            support::toggle_mark,
-            support::set_character_build,
-            support::set_map_note,
-            support::toggle_gem,
-            support::compare_builds,
-            support::export_csv,
-            support::export_builds,
-            support::import_builds,
-            support::backup,
-            support::list_backups,
-            support::restore_backup,
-            support::open_data_dir,
+            marks::profile,
+            marks::toggle_mark,
+            marks::set_character_build,
+            marks::set_map_note,
+            marks::toggle_gem,
+            marks::compare_builds,
+            backup::export_csv,
+            backup::export_builds,
+            backup::import_builds,
+            backup::backup,
+            backup::list_backups,
+            backup::restore_backup,
+            diagnostics::open_data_dir,
             window::toggle_mini,
             commands::snapshot,
             commands::save_settings,
@@ -170,7 +172,7 @@ fn main() {
             commands::open_build,
             commands::remove_build,
             commands::copy_text,
-            support::diagnostics,
+            diagnostics::diagnostics,
             commands::install_update,
             commands::update_data,
             commands::bug_report,

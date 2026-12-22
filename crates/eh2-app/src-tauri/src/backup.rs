@@ -1,8 +1,8 @@
-//! Comandos de marcações, exportação, backup e diagnóstico.
+//! Exportar, importar, fazer backup e restaurar.
 use crate::commands::save_builds;
 use crate::*;
 use serde::{Deserialize, Serialize};
-use store::{BuildList, MapNote};
+use store::BuildList;
 
 /// Tudo que o usuário quer levar para outro PC ou recuperar depois.
 #[derive(Serialize, Deserialize)]
@@ -40,72 +40,6 @@ fn write_new(st: &AppState, prefix: &str, ext: &str, text: &str) -> Result<Strin
 fn backup_text(st: &AppState) -> Result<String, String> {
     let all = Backup { history: lock(&st.history).clone(), builds: lock(&st.builds).clone(), settings: lock(&st.settings).clone() };
     serde_json::to_string(&all).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub(crate) fn profile(st: State<'_, AppState>) -> Value {
-    lock(&st.history).profile_view()
-}
-
-/// Marca ou desmarca um passo ou bônus do personagem atual.
-#[tauri::command]
-pub(crate) fn toggle_mark(app: AppHandle, st: State<'_, AppState>, key: String, on: bool) {
-    {
-        let mut history = lock(&st.history);
-        let done = &mut history.profile().done;
-        if on {
-            done.insert(key);
-        } else {
-            done.remove(&key);
-        }
-        save_history(&st, &history);
-    }
-    emit_profile(&app);
-}
-
-#[tauri::command]
-pub(crate) fn set_character_build(app: AppHandle, st: State<'_, AppState>, id: Option<u64>) {
-    {
-        let mut history = lock(&st.history);
-        history.profile().build = id;
-        save_history(&st, &history);
-    }
-    emit_profile(&app);
-}
-
-#[tauri::command]
-pub(crate) fn set_map_note(app: AppHandle, st: State<'_, AppState>, key: String, tier: u8, mods: Vec<String>) {
-    {
-        let mut history = lock(&st.history);
-        history.note_map(key, MapNote { tier, mods });
-        save_history(&st, &history);
-    }
-    emit_profile(&app);
-}
-
-#[tauri::command]
-pub(crate) fn toggle_gem(st: State<'_, AppState>, id: u64, key: String, on: bool) -> Result<(), String> {
-    let mut list = lock(&st.builds);
-    let mut next = list.clone();
-    let build = next.builds.iter_mut().find(|b| b.id == id).ok_or("Essa build não está mais guardada.")?;
-    if on {
-        build.done_gems.insert(key);
-    } else {
-        build.done_gems.remove(&key);
-    }
-    save_builds(&st, &next)?;
-    *list = next;
-    Ok(())
-}
-
-#[tauri::command]
-pub(crate) fn compare_builds(st: State<'_, AppState>, a: u64, b: u64) -> Result<Value, String> {
-    let list = lock(&st.builds);
-    let get = |id: u64| {
-        let xml = &list.builds.iter().find(|x| x.id == id).ok_or("Essa build não está mais guardada.")?.xml;
-        eh2_builds::Build::from_xml(xml).map_err(|e| e.to_string())
-    };
-    Ok(logic::compare_builds(&get(a)?, &get(b)?))
 }
 
 #[tauri::command]
@@ -179,18 +113,4 @@ pub(crate) fn restore_backup(app: AppHandle, st: State<'_, AppState>, name: Stri
     }
     start_log(&app);
     done.map(|()| kept)
-}
-
-#[tauri::command]
-pub(crate) fn open_data_dir(st: State<'_, AppState>) -> Result<(), String> {
-    std::process::Command::new("explorer").arg(&st.dir).spawn().map(|_| ()).map_err(|e| format!("Não deu para abrir a pasta: {e}"))
-}
-
-#[tauri::command]
-pub(crate) fn diagnostics(st: State<'_, AppState>) -> Value {
-    let size = lock(&st.log_path).as_ref().and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len());
-    let seen = lock(&st.seen);
-    let errors = std::fs::read_to_string(st.dir.join(ERROR_LOG)).unwrap_or_default();
-    let errors: Vec<&str> = errors.lines().rev().take(5).collect();
-    json!({ "size": size, "count": seen.0, "last": seen.1, "unknown": *lock(&st.unknown), "errors": errors })
 }
