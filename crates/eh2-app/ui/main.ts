@@ -18,12 +18,12 @@ type EndgameState = {
   by_map: { name: string; tier: number | null; runs: number; avg_secs: number; deaths: number }[];
   days: { date: string; maps: number; deaths: number; total_secs: number }[];
 };
-type BossSession = { boss: string; area_level: number; attempts: number; deaths: number; duration_secs: number };
+type BossSession = { boss: string; started_at: Time; area_level: number; attempts: number; deaths: number; duration_secs: number };
 type BossSummary = { fights: number; attempts: number; deaths: number; total_secs: number; avg_secs: number };
 type BossRow = { boss: string; fights: number; attempts: number; deaths: number; avg_secs: number; attempts_by_day: Record<string, number> };
 type BossState = { current: BossSession | null; history: BossSession[]; in_arena: boolean; summary: BossSummary | null; per_boss: BossRow[] };
 type Profile = { display: string; done: string[]; build: number | null; map_notes: Record<string, { tier: number; mods: string[] }> };
-type ProfileView = { profile: Profile; characters: string[]; waystones: string[]; unknown_areas: { id: string; name: string }[] };
+type ProfileView = { profile: Profile; characters: string[]; archived: string[]; waystones: string[]; unknown_areas: { id: string; name: string }[] };
 type Update = { version: string; notes: string | null };
 type Snapshot = {
   app_version: string;
@@ -31,7 +31,7 @@ type Snapshot = {
   log_path: string | null;
   update: Update | null;
   update_error: string | null;
-  states: { campaign?: CampaignState; endgame?: EndgameState; bosses?: BossState };
+  states: { campaign?: CampaignState; endgame?: EndgameState; bosses?: BossState; hint?: string | null };
   data: { name: string; game_version: string; local: boolean }[];
 };
 type Item = { slot: string; text: string; head: { rarity: string | { other: string }; name: string | null; base: string } | null };
@@ -100,11 +100,29 @@ let endgame: EndgameState | null = null;
 let bosses: BossState | null = null;
 /** Quando o estado do mapa chegou: o cronômetro na tela conta a partir daí. */
 let endgameAt = Date.now();
-let view: ProfileView = { profile: { display: "", done: [], build: null, map_notes: {} }, characters: [], waystones: [], unknown_areas: [] };
+let view: ProfileView = { profile: { display: "", done: [], build: null, map_notes: {} }, characters: [], archived: [], waystones: [], unknown_areas: [] };
 const done = (key: string) => view.profile.done.includes(key);
-const mark = (text: string, key: string) => check(text, done(key), (on) => invoke("toggle_mark", { key, on }));
+/** Falha ao gravar: avisa e redesenha, para a marca não ficar na tela sem estar salva. */
+const fail = (e: unknown) => { alert(String(e)); renderAll(); };
+const run = (command: string, args: Record<string, unknown>) => invoke(command, args).catch(fail);
+const mark = (text: string, key: string) => check(text, done(key), (on) => run("toggle_mark", { key, on }));
 const mapName = (m: MapSession) => m.name ?? m.area_id;
-const liveSecs = () => (endgame?.current ? endgame.current.duration_secs + (endgame.in_map ? Math.floor((Date.now() - endgameAt) / 1000) : 0) : 0);
+const since = (at: number, inside: boolean) => (inside ? Math.floor((Date.now() - at) / 1000) : 0);
+const liveSecs = () => (endgame?.current ? endgame.current.duration_secs + since(endgameAt, endgame.in_map) : 0);
+let bossesAt = Date.now();
+const liveBossSecs = () => (bosses?.current ? bosses.current.duration_secs + since(bossesAt, bosses.in_arena) : 0);
+/** Diferença do mapa atual para a média das outras vezes no mesmo mapa. */
+function versusAverage(): string {
+  const map = endgame?.current;
+  const row = map && endgame!.by_map.find((r) => r.name === mapName(map));
+  if (!map || !row || row.runs < 2 || !row.avg_secs) return "";
+  const diff = liveSecs() - row.avg_secs;
+  return `${dur(Math.abs(diff))} ${diff > 0 ? "acima" : "abaixo"} da sua média neste mapa (${dur(row.avg_secs)}).`;
+}
+let hint: string | null = null;
+const hintCard = () => hint
+  ? h("p", "dica", `Parece que você está jogando com ${hint}. `, button(`Usar ${hint}`, () => saveSettings({ ...settings, character: hint! })))
+  : null;
 
 // ---------- abas ----------
 const tabs = [...document.querySelectorAll<HTMLButtonElement>("[role=tab]")];
@@ -127,14 +145,33 @@ document.querySelector("[role=tablist]")!.addEventListener("keydown", (ev) => {
   next.focus();
   openTab(next.dataset.tab!);
 });
-openTab(tabs.some((t) => t.dataset.tab === localStorage.getItem("aba")) ? localStorage.getItem("aba")! : "campanha");
+openTab(tabs.some((t) => t.dataset.tab === localStorage.getItem("aba")) ? localStorage.getItem("aba")! : "resumo");
 
 // ---------- campanha ----------
+const zoneFilter = $<HTMLInputElement>("filtro-zona");
+/** O tipo do passo é o que o texto já diz; a marca continua guardada pelo texto inteiro. */
+function stepRow(zone: Zone, text: string): HTMLElement {
+  const optional = text.startsWith("Opcional");
+  const boss = text.startsWith("Matar ");
+  const row = mark(text.replace(/^Opcional: /, ""), `${zone.area_id || zone.name}|${text}`);
+  if (optional) row.append(h("span", "etiqueta", "opcional"));
+  if (boss) row.append(h("span", "etiqueta", "chefe"));
+  return row;
+}
+function renderZones() {
+  const s = campaign;
+  const wanted = zoneFilter.value.trim().toLowerCase();
+  show($("zonas-ato"), ...(s?.act_zones ?? []).filter((z) => z.name.toLowerCase().includes(wanted)).map((z) =>
+    h("li", z.current ? "atual" : z.visited ? "visitada" : "",
+      `${z.current ? "▶" : z.visited ? "✓" : "·"} ${z.name} (nível ${z.level})${z.current ? " — atual" : z.next ? " — próxima" : z.visited ? " — visitada" : ""}`)));
+}
+zoneFilter.addEventListener("input", renderZones);
 function renderCampaign() {
   const s = campaign;
   if (!s) return;
-  const el = $("campanha");
-  if (!s.zone) return show(el, h("h2", "", "Campanha"), h("p", "vazio", "Nenhuma zona da campanha ainda. Entre numa área com o jogo aberto."));
+  const el = $("campanha-estado");
+  renderZones();
+  if (!s.zone) return show(el, h("h2", "", "Campanha"), hintCard(), h("p", "vazio", "Nenhuma zona da campanha ainda. Entre numa área com o jogo aberto."));
   const zone = s.zone;
   const gap = s.level_gap === null ? "" : ` (${s.level_gap >= 0 ? "+" : ""}${s.level_gap} em relação à área)`;
   const where = { zone: "", town: "Você está na cidade. Última zona: ", hideout: "Você está no hideout. Última zona: ", elsewhere: "Fora da campanha. Última zona: " }[s.location];
@@ -143,13 +180,16 @@ function renderCampaign() {
   const bar = document.createElement("progress");
   bar.max = act?.total ?? 1;
   bar.value = act?.visited ?? 0;
+  const required = zone.steps.filter((t) => !t.startsWith("Opcional"));
+  const copy = button("Copiar nome", () => invoke("copy_text", { text: zone.name }).then(() => (copy.textContent = "Copiado"), (e) => (copy.textContent = String(e))));
   show(el,
-    h("h2", "", `Ato ${s.act ?? "?"} — ${zone.name}`),
+    h("h2", "", `Ato ${s.act ?? "?"} — ${zone.name} `, copy),
+    hintCard(),
     where ? h("p", "dica", `${where}${zone.name}.`) : null,
     h("p", "", `Nível da área: ${s.area_level ?? zone.level}. Seu nível: ${s.character_level ?? "?"}${gap}.`),
     s.level_gap !== null && s.level_gap < -3 ? h("p", "alerta", `Você está ${-s.level_gap} níveis abaixo da área.`) : null,
-    h("div", "card", h("h3", "", "Passos"),
-      zone.steps.length ? hide("passos", h("div", "", ...zone.steps.map((t) => mark(t, `${zone.area_id || zone.name}|${t}`)))) : h("p", "vazio", "Sem objetivo conhecido para esta zona.")),
+    h("div", "card", h("h3", "", required.length ? `Passos (obrigatórios feitos: ${required.filter((t) => done(`${zone.area_id || zone.name}|${t}`)).length}/${required.length})` : "Passos"),
+      zone.steps.length ? hide("passos", h("div", "", ...zone.steps.map((t) => stepRow(zone, t)))) : h("p", "vazio", "Sem objetivo conhecido para esta zona.")),
     s.act_bonuses.length
       ? h("div", "card", h("h3", "", `Bônus do ato (${s.act_bonuses.filter((b) => done(`bonus|${s.act}|${b.id}`)).length}/${s.act_bonuses.length} marcados)`),
           hide("bônus", h("div", "", ...s.act_bonuses.map((b) => mark(b.text, `bonus|${s.act}|${b.id}`)))))
@@ -157,9 +197,6 @@ function renderCampaign() {
     s.next_zone ? h("p", "dica", `Próxima zona: ${s.next_zone.name} (nível ${s.next_zone.level})`) : null,
     act ? h("p", "", `${act.visited}/${act.total} zonas do ato visitadas. `, bar) : null,
     h("p", "dica", s.acts.map((a) => `Ato ${a.act}: ${a.visited}/${a.total}`).join(" · ")),
-    h("h3", "", "Zonas do ato"),
-    h("ul", "zonas", ...s.act_zones.map((z) => h("li", z.current ? "atual" : z.visited ? "visitada" : "",
-      `${z.current ? "▶" : z.visited ? "✓" : "·"} ${z.name} (nível ${z.level})${z.current ? " — atual" : z.next ? " — próxima" : z.visited ? " — visitada" : ""}`))),
   );
 }
 
@@ -183,7 +220,8 @@ function renderEndgame() {
     s.current
       ? h("div", "card", h("h3", "", `No mapa: ${mapName(s.current)}`),
           h("p", "", `Nível ${s.current.area_level}${s.current.tier ? `, tier ${s.current.tier}` : ""}. Tempo: `, h("span", "cronometro", dur(liveSecs())), `. Mortes: ${s.current.deaths}.`),
-          note ? h("p", "dica", `Waystone anotado: tier ${note.tier}${note.tier === s.current.tier ? " (confere com o nível do mapa)" : ""}. ${note.mods.join(" · ")}`) : null)
+          h("p", "dica comparacao", versusAverage()),
+          note ? h("p", note.tier === s.current.tier ? "dica" : "alerta", `Waystone anotado: tier ${note.tier}. ${s.current.tier === null ? "" : note.tier === s.current.tier ? "Confere com o nível do mapa. " : `Pelo nível do mapa seria tier ${s.current.tier}; mods de área podem mudar o nível. `}${note.mods.join(" · ")}`) : null)
       : h("p", "vazio", "Fora de mapa."),
     h("p", "destaque", day ? `Hoje: ${day.maps} ${day.maps === 1 ? "mapa" : "mapas"}, mortes: ${day.deaths}, ${dur(day.total_secs)}.` : "Hoje: nenhum mapa."),
     t ? h("div", "card",
@@ -194,14 +232,61 @@ function renderEndgame() {
       h("p", "dica", "Duração dos últimos 20 mapas; em vermelho, os com morte.")) : null,
     s.by_map.length ? h("h3", "", "Seus mapas") : null,
     s.by_map.length ? table(["Mapa", "Tier", "Vezes", "Média", "Mortes"], s.by_map.map((m) => [m.name, m.tier ?? "—", m.runs, dur(m.avg_secs), m.deaths])) : null,
+    tierCoverage(s),
     h("h3", "", "Histórico"),
-    s.history.length ? table(["Mapa", "Nível", "Tier", "Tempo", "Mortes"], s.history.slice().reverse().map((m) => [mapName(m), m.area_level, m.tier ?? "—", dur(m.duration_secs), m.deaths])) : h("p", "vazio", "Nenhum mapa ainda."),
+    s.history.length ? table(["Mapa", "Nível", "Tier", "Tempo", "Mortes", "Waystone anotado"], s.history.slice().reverse().map((m) => {
+      const n = view.profile.map_notes[`${m.area_id}:${m.seed}`];
+      return [mapName(m), m.area_level, m.tier ?? "—", dur(m.duration_secs), m.deaths, n ? `T${n.tier}: ${n.mods.join(" · ")}` : ""];
+    })) : h("p", "vazio", "Nenhum mapa ainda."),
     s.history.length ? button("Exportar CSV", () => say("csv-msg", async () => `Salvo em ${await invoke<string>("export_csv")}`)) : null,
   );
 }
-setInterval(() => document.querySelectorAll(".cronometro").forEach((el) => (el.textContent = dur(liveSecs()))), 1000);
+/** Só o nível da área não prova o tier; o que conta é o par waystone anotado × nível do mapa. */
+function tierCoverage(s: EndgameState): HTMLElement | null {
+  const rows = Array.from({ length: 16 }, (_, i) => i + 1).map((tier) => {
+    const maps = s.history.filter((m) => m.tier === tier);
+    const notes = maps.map((m) => view.profile.map_notes[`${m.area_id}:${m.seed}`]).filter((n) => n !== undefined);
+    return [tier, maps.length, notes.filter((n) => n.tier === tier).length, notes.filter((n) => n.tier !== tier).length];
+  });
+  if (!rows.some((r) => r[1])) return null;
+  return fold("tiers", `Cobertura de tiers (faltam ${rows.filter((r) => !r[1]).length} de 16)`, table(["Tier", "Mapas", "Waystone confere", "Waystone diverge"], rows));
+}
+setInterval(() => {
+  document.querySelectorAll(".cronometro").forEach((el) => (el.textContent = dur(liveSecs())));
+  document.querySelectorAll(".cronometro-chefe").forEach((el) => (el.textContent = dur(liveBossSecs())));
+  document.querySelectorAll(".comparacao").forEach((el) => (el.textContent = versusAverage()));
+}, 1000);
+// virou o dia com o app aberto: "hoje" muda sem nenhum evento
+let lastDay = today();
+setInterval(() => {
+  if (today() === lastDay) return;
+  lastDay = today();
+  renderEndgame();
+  renderBosses();
+  renderSummary();
+}, 30_000);
 
 // ---------- chefes ----------
+const killKey = (b: BossSession) => `matei|${b.boss}|${JSON.stringify(b.started_at)}`;
+/** Dias seguidos com entrada, contando do mais recente para trás. */
+function streak(days: string[]): number {
+  const sorted = days.slice().sort().reverse();
+  let n = 0;
+  for (const d of sorted) {
+    if (n && Date.parse(sorted[n - 1]) - Date.parse(d) !== 86_400_000) break;
+    n++;
+  }
+  return n;
+}
+/** Entradas até a primeira luta que você marcou como vitória. */
+function untilKill(history: BossSession[], boss: string): number | string {
+  let entries = 0;
+  for (const b of history.filter((x) => x.boss === boss)) {
+    entries += b.attempts;
+    if (done(killKey(b))) return entries;
+  }
+  return "—";
+}
 function renderBosses() {
   const s = bosses;
   if (!s) return;
@@ -209,16 +294,19 @@ function renderBosses() {
   const result = (deaths: number) => (deaths ? `morreu ${times(deaths)}` : "saiu sem morrer");
   show($("bosses"),
     h("h2", "", "Chefes"),
-    h("p", "dica", "O log não diz se o chefe morreu: aqui só aparecem entradas, mortes e tempo."),
+    h("p", "dica", "O log não diz se o chefe morreu: vitória aqui é só a que você marcar."),
     s.current
-      ? h("div", "card", h("h3", "", s.current.boss), h("p", "", `${s.in_arena ? "Na arena" : "Saiu da arena"}. Entrou ${times(s.current.attempts)}, ${result(s.current.deaths)}. Tempo: ${dur(s.current.duration_secs)}.`))
+      ? h("div", "card", h("h3", "", s.current.boss), h("p", "", `${s.in_arena ? "Na arena" : "Saiu da arena"}. Entrou ${times(s.current.attempts)}, ${result(s.current.deaths)}. Tempo: `, h("span", "cronometro-chefe", dur(liveBossSecs())), "."))
       : h("p", "vazio", "Fora de arena de pinnacle."),
     t ? h("p", "", `Total do histórico — lutas: ${t.fights}, entradas: ${t.attempts}, mortes: ${t.deaths}, tempo total ${dur(t.total_secs)}, média ${dur(t.avg_secs)}.`) : null,
     s.per_boss.length ? h("h3", "", "Por chefe") : null,
-    s.per_boss.length ? table(["Chefe", "Lutas", "Entradas", "Entradas hoje", "Mortes", "Tempo médio"],
-      s.per_boss.map((b) => [b.boss, b.fights, b.attempts, b.attempts_by_day[today()] ?? 0, b.deaths, dur(b.avg_secs)])) : null,
+    s.per_boss.length ? table(["Chefe", "Lutas", "Entradas", "Entradas hoje", "Dias seguidos", "Mortes", "Tempo médio", "Vitórias marcadas", "Entradas até a 1ª"],
+      s.per_boss.map((b) => [b.boss, b.fights, b.attempts, b.attempts_by_day[today()] ?? 0, streak(Object.keys(b.attempts_by_day)), b.deaths, dur(b.avg_secs),
+        s.history.filter((x) => x.boss === b.boss && done(killKey(x))).length, untilKill(s.history, b.boss)])) : null,
     h("h3", "", "Histórico"),
     s.history.length ? table(["Chefe", "Nível", "Entradas", "Na arena", "Tempo"], s.history.slice().reverse().map((b) => [b.boss, b.area_level, b.attempts, result(b.deaths), dur(b.duration_secs)])) : h("p", "vazio", "Nenhuma luta ainda."),
+    s.history.length ? h("h3", "", "Marcar vitórias") : null,
+    ...s.history.slice().reverse().map((b) => mark(`Matei ${b.boss} (${p2(b.started_at.day)}/${p2(b.started_at.month)} às ${p2(b.started_at.hour)}:${p2(b.started_at.minute)})`, killKey(b))),
   );
 }
 
@@ -239,22 +327,22 @@ function renderBuild() {
   show($("build-saida"),
     h("h2", "", `${b.ascendancy ?? b.class}, nível ${b.level}`),
     button(mine ? `Build de ${view.profile.display || "seu personagem"} ✓ (desfazer)` : `Usar como build de ${view.profile.display || "seu personagem"}`,
-      () => invoke("set_character_build", { id: mine ? null : id })),
+      () => run("set_character_build", { id: mine ? null : id })),
     gap === null ? null : h("p", "dica", `Seu nível atual: ${level}. ${gap > 0 ? `Faltam ${gap} níveis para o da build.` : gap < 0 ? "Você já passou do nível da build." : "Você está no nível da build."}`),
     b.main_skill ? h("p", "", `Skill principal: ${b.main_skill}`) : null,
     h("p", "dica", `Árvore: ${b.tree_nodes.length} nós alocados${b.tree_version ? ` (árvore ${b.tree_version.replace("_", ".")})` : ""}${b.game_version ? `, jogo ${b.game_version.replace("_", ".")}` : ""}.`),
+    h("p", "", button("Copiar código PoB", () => say("export-msg", async () => {
+      await invoke("copy_text", { text: await invoke<string>("build_code", { id }) });
+      return "Código copiado.";
+    })), " ", button("Exportar esta build", () => say("export-msg", async () => `Salva em ${await invoke<string>("export_build", { id })}`))),
+    h("p", "destaque", missing(shown)),
     h("h3", "", "Gemas (marque as que você já tem no nível e qualidade)"),
     ...b.skill_groups.map((g, i) => h("div", `card${i === main ? " principal" : ""}${g.enabled ? "" : " desligado"}`,
       h("strong", "", `${g.label ?? g.slot ?? "Grupo"}${i === main ? " — principal" : ""}${g.enabled ? "" : " (desligado)"}`),
       ...g.gems.map((x, j) => {
         const key = `${i}-${j}`;
         const text = `${x.name} · nível ${x.level}, qualidade ${x.quality}%${x.support ? (main >= 0 && i !== main ? " (suporte fora do grupo principal)" : " (suporte)") : ""}${x.enabled ? "" : " (desligada)"}`;
-        const row = check(text, done_gems.includes(key), async (on) => {
-          await invoke("toggle_gem", { id, key, on });
-          if (shown?.id !== id) return;
-          shown.done_gems = on ? [...shown.done_gems, key] : shown.done_gems.filter((k) => k !== key);
-          renderBuild();
-        });
+        const row = check(text, done_gems.includes(key), (on) => markBuild(id, key, on));
         if (x.support) row.classList.add("suporte");
         if (!x.enabled) row.classList.add("desligado");
         return row;
@@ -262,12 +350,30 @@ function renderBuild() {
     h("h3", "", "Itens"),
     ...b.items.map((i) => {
       const copy = button("Copiar", () => invoke("copy_text", { text: i.text }).then(() => (copy.textContent = "Copiado"), (e) => (copy.textContent = String(e))));
-      return h("div", "card", h("strong", "", i.slot), " ", copy,
+      const key = `item|${i.slot}`;
+      return h("div", "card", h("strong", "", i.slot), " ", copy, check("Já tenho", done_gems.includes(key), (on) => markBuild(id, key, on)),
         i.head ? h("p", "", `${i.head.name ? `${i.head.name} — ` : ""}${i.head.base} (${rarity(i.head.rarity)})`) : null,
         fold(`item|${id}|${i.slot}`, "Texto completo", h("pre", "", i.text)));
     }),
     b.notes.trim() ? h("div", "card", h("h3", "", "Notas"), h("pre", "", b.notes)) : null,
   );
+}
+
+async function markBuild(id: number, key: string, on: boolean) {
+  try {
+    await invoke("toggle_gem", { id, key, on });
+  } catch (e) {
+    return fail(e);
+  }
+  if (shown?.id !== id) return;
+  shown.done_gems = on ? [...shown.done_gems, key] : shown.done_gems.filter((k) => k !== key);
+  renderBuild();
+}
+function missing({ build, done_gems }: Opened): string {
+  const gems = build.skill_groups.flatMap((g, i) => (g.enabled ? g.gems.map((x, j) => (x.enabled ? `${i}-${j}` : "")) : [])).filter(Boolean);
+  const left = gems.filter((k) => !done_gems.includes(k)).length;
+  const items = build.items.filter((i) => !done_gems.includes(`item|${i.slot}`)).length;
+  return `Faltam ${left} de ${gems.length} gemas e ${items} de ${build.items.length} itens.`;
 }
 
 async function buildAction(action: () => Promise<Opened | null>) {
@@ -283,12 +389,19 @@ async function buildAction(action: () => Promise<Opened | null>) {
 
 async function listBuilds() {
   const { items } = await invoke<BuildNames>("builds");
+  buildNames = items;
+  renderSummary();
   show($("build-lista"), items.length ? h("h3", "", "Builds guardadas") : null, ...items.map((b) =>
     h("p", "",
       button(`${view.profile.build === b.id ? "★ " : ""}${b.name}`, () => buildAction(() => invoke<Opened>("open_build", { id: b.id })), b.id === shown?.id ? "aberta" : ""),
       " ",
       button("Remover", () => {
-        if (confirm(`Remover "${b.name}" das builds guardadas?`)) buildAction(() => invoke("remove_build", { id: b.id }).then(() => null));
+        if (!confirm(`Remover "${b.name}" das builds guardadas?`)) return;
+        invoke("remove_build", { id: b.id }).then(() => {
+          if (shown?.id === b.id) shown = null;
+          renderBuild();
+          return listBuilds();
+        }, fail);
       }))),
     items.length ? button("Exportar lista", () => say("export-msg", async () => `Salva em ${await invoke<string>("export_builds")}`)) : null,
   );
@@ -349,16 +462,31 @@ async function readWaystone(text: string) {
       sorted ? null : list("Mods", w.mods),
       sorted || !w.mods.length ? null : h("p", "dica", "Para separar prefixo de sufixo, copie com Ctrl+Alt+C."),
       copy, " ",
-      current ? button(`Anotar no mapa atual (${mapName(current)})`, () => invoke("set_map_note", { key: `${current.area_id}:${current.seed}`, tier: w.tier, mods: w.mods })) : null,
+      current ? button(`Anotar no mapa atual (${mapName(current)})`, () => run("set_map_note", { key: `${current.area_id}:${current.seed}`, tier: w.tier, mods: w.mods })) : null,
     ));
   } catch (e) {
     show(el, h("p", "erro", String(e)));
   }
 }
+async function noteWaystone(text: string) {
+  const map = endgame?.current;
+  if (!map) return alert("Entre num mapa para anotar.");
+  try {
+    const { waystone: w } = await invoke<{ waystone: Waystone }>("read_waystone", { text });
+    await invoke("set_map_note", { key: `${map.area_id}:${map.seed}`, tier: w.tier, mods: w.mods });
+  } catch (e) {
+    fail(e);
+  }
+}
 function renderWaystones() {
   show($("waystone-lista"), view.waystones.length ? h("h3", "", "Últimos lidos") : null, ...view.waystones.map((text) => {
-    const title = text.split("\n").map((l) => l.trim()).find((l) => /\((Tier|Nível) \d+\)/.test(l)) ?? text.split("\n")[0];
-    return h("p", "", button(title, () => { $<HTMLTextAreaElement>("waystone-texto").value = text; readWaystone(text); }));
+    const lines = text.split("\n").map((l) => l.trim());
+    const tier = text.match(/\((?:Tier|Nível) (\d+)\)/)?.[1];
+    const kind = lines.find((l) => /^(Rarity|Raridade):/.test(l))?.split(":")[1].trim();
+    const title = [tier ? `Tier ${tier}` : lines[0], kind].filter(Boolean).join(" · ");
+    return h("p", "",
+      button(title, () => { $<HTMLTextAreaElement>("waystone-texto").value = text; readWaystone(text); }), " ",
+      endgame?.current ? button("Anotar no mapa atual", () => noteWaystone(text)) : null);
   }));
 }
 $("ler-waystone").addEventListener("click", () => readWaystone($<HTMLTextAreaElement>("waystone-texto").value));
@@ -382,17 +510,16 @@ function fillSettings() {
 }
 /** Manda sempre o objeto inteiro: campo que faltasse voltaria ao padrão. */
 async function saveSettings(next: Settings) {
-  // o arquivo é gravado antes de o atalho ser registrado, então o erro dele não desfaz o resto
-  settings = next;
   try {
-    await invoke("save_settings", { settings: next });
-    $("config-msg").textContent = "Salvo.";
+    // aviso (atalho ocupado) ainda é salvo; erro é nada salvo
+    const warning = await invoke<string | null>("save_settings", { settings: next });
+    settings = next;
+    $("config-msg").textContent = warning ?? "Salvo.";
   } catch (e) {
     $("config-msg").textContent = String(e);
   }
   fillSettings();
-  renderCampaign();
-  renderCharacters();
+  renderAll();
 }
 form.addEventListener("submit", (ev) => {
   ev.preventDefault();
@@ -453,16 +580,39 @@ $("importar-builds").addEventListener("click", () => say("backup-msg", async () 
   return `${n} build(s) nova(s).`;
 }));
 
+$("exportar-historico").addEventListener("click", () => say("backup-msg", async () => {
+  const file = await invoke<string>("export_history");
+  await listBackups();
+  return `Salvo em ${file}`;
+}));
+$("importar-historico").addEventListener("click", () => say("backup-msg", async () => `${await invoke<number>("import_history", { name: chosen() })} registro(s) novo(s) no personagem atual.`));
+
+// ---------- jornada ----------
+$("arquivar").addEventListener("click", () => {
+  const name = settings.character;
+  if (name && !confirm(`Guardar à parte tudo de ${name} e começar do zero?`)) return;
+  say("jornada-msg", async () => `Guardado como ${await invoke<string>("archive_character", { date: today() })}.`);
+});
+$("reprocessar").addEventListener("click", () => {
+  if (!confirm("Contar de novo a sessão do jogo em andamento? Ela inteira conta para o personagem atual.")) return;
+  say("jornada-msg", async () => { await invoke("reprocess"); return "Sessão reprocessada."; });
+});
+function renderArchived() {
+  show($("arquivados"), ...view.archived.map((n) => h("p", "", `${n} `, button("Voltar a usar", () => saveSettings({ ...settings, character: n })))));
+}
+
 // ---------- diagnóstico ----------
 type Diagnostics = { size: number | null; count: number; last: { time: Time; event: { kind: string } } | null; unknown: [string, number][]; errors: string[] };
 const kinds: Record<string, string> = { area_generated: "área gerada", area_entered: "entrou numa área", instance_connecting: "conectando à instância", level_up: "subiu de nível", death: "morte" };
 let lastSize: number | null = null;
 let grew: Date | null = null;
 let extra = "";
+let latest: Diagnostics | null = null;
 setInterval(async () => {
   if ($("config").hidden) return;
   const d = await invoke<Diagnostics>("diagnostics").catch(() => null);
   if (!d) return show($("diagnostico"), h("li", "erro", "Não deu para ler o diagnóstico."));
+  latest = d;
   // o tamanho comparado entre leituras: a data de modificação atrasa no Windows
   if (lastSize !== null && d.size !== null && d.size > lastSize) grew = new Date();
   lastSize = d.size;
@@ -484,6 +634,27 @@ setInterval(async () => {
     d.errors.length ? h("details", "", h("summary", "", "Últimos erros do app"), h("ul", "", ...d.errors.map((e) => h("li", "", e)))) : null,
   );
 }, 2000);
+
+const areasText = () => view.unknown_areas.map((a) => `${a.id} — ${a.name}`).join("\n");
+const messagesText = () => (latest?.unknown ?? []).map(([text, n]) => `${n}× ${text}`).join("\n");
+function copyDiagnostic(text: string, warn: string) {
+  if (!text) return void ($("diagnostico-msg").textContent = "Não há nada para copiar.");
+  if (warn && !confirm(warn)) return;
+  say("diagnostico-msg", async () => { await invoke("copy_text", { text }); return "Copiado."; });
+}
+const namesWarning = "As mensagens podem ter nomes de outros jogadores. Confira antes de publicar. Copiar?";
+$("copiar-areas").addEventListener("click", () => copyDiagnostic(areasText(), ""));
+$("copiar-mensagens").addEventListener("click", () => copyDiagnostic(messagesText(), namesWarning));
+$("exportar-diagnostico").addEventListener("click", () => {
+  if (!confirm("O arquivo pode ter nomes de outros jogadores. Exportar?")) return;
+  const text = `Exile Hub 2 ${document.title}\n\nMensagens não reconhecidas:\n${messagesText()}\n\nÁreas desconhecidas:\n${areasText()}\n\nErros:\n${(latest?.errors ?? []).join("\n")}\n`;
+  say("diagnostico-msg", async () => `Salvo em ${await invoke<string>("export_diagnostics", { text })}`);
+});
+$("limpar-erros").addEventListener("click", () => say("diagnostico-msg", async () => { await invoke("clear_errors"); extra = ""; return "Erros limpos."; }));
+$("procurar-atualizacao").addEventListener("click", () => {
+  $("atualizacao-msg").textContent = "Procurando…";
+  say("atualizacao-msg", () => invoke<string>("check_update_now"));
+});
 
 // ---------- atualização ----------
 function showUpdate(u: Update) {
@@ -517,6 +688,8 @@ $("buscar-dados").addEventListener("click", async () => {
 });
 
 function renderLog(path: string | null) {
+  logFound = path !== null;
+  renderSummary();
   const aviso = $("aviso");
   aviso.hidden = path !== null;
   aviso.textContent = "Client.txt do Path of Exile 2 não encontrado. Indique o arquivo ou a pasta do jogo nas Configurações.";
@@ -528,12 +701,21 @@ const isMini = location.hash === "#mini";
 function renderMini() {
   if (!isMini) return;
   const map = endgame?.in_map ? endgame.current : null;
+  document.body.classList.toggle("morreu", !!map?.deaths);
+  const zone = campaign?.zone ?? null;
+  const act = campaign?.acts.find((a) => a.act === campaign?.act);
+  const bar = document.createElement("progress");
+  bar.max = act?.total ?? 1;
+  bar.value = act?.visited ?? 0;
+  const step = zone && !settings.no_spoiler ? zone.steps.find((t) => !done(`${zone.area_id || zone.name}|${t}`)) : undefined;
   show($("mini"),
     map
       ? h("div", "", h("h2", "", mapName(map)), h("p", "grande cronometro", dur(liveSecs())), h("p", "", `Mortes: ${map.deaths}`))
-      : h("div", "", h("h2", "", campaign?.zone ? `Ato ${campaign.act} — ${campaign.zone.name}` : "Exile Hub 2"),
-          campaign?.zone ? h("p", "", `Área ${campaign.area_level ?? campaign.zone.level}, você ${campaign.character_level ?? "?"}`) : null,
-          ...(campaign?.zone && !settings.no_spoiler ? campaign.zone.steps.slice(0, 2).map((s) => h("p", "dica", s)) : [])),
+      : h("div", "", h("h2", "", zone ? `Ato ${campaign!.act} — ${zone.name}` : "Exile Hub 2"),
+          endgame?.current ? h("p", "dica", `Em cidade. Último mapa: ${mapName(endgame.current)}.`) : null,
+          zone ? h("p", "", `Área ${campaign!.area_level ?? zone.level}, você ${campaign!.character_level ?? "?"} `, act ? bar : null) : null,
+          step ? h("p", "dica", step) : null,
+          step ? button("Feito", () => run("toggle_mark", { key: `${zone!.area_id || zone!.name}|${step}`, on: true })) : null),
   );
 }
 if (isMini) {
@@ -541,6 +723,43 @@ if (isMini) {
   document.querySelector("header")!.style.display = "none";
   document.querySelector("main")!.hidden = true;
   $("mini").hidden = false;
+  addEventListener("keydown", (e) => { if (e.key === "Escape") invoke("toggle_mini"); });
+}
+
+// ---------- resumo ----------
+let logFound = false;
+let buildNames: BuildNames["items"] = [];
+function renderSummary() {
+  if (isMini) return;
+  const day = endgame?.days.find((d) => d.date === today());
+  const map = endgame?.in_map ? endgame.current : null;
+  const todo: [boolean, string, string][] = [
+    [logFound, "Achar o log do jogo", "config"],
+    [!!settings.character, "Escolher o personagem", "config"],
+    [buildNames.length > 0, "Importar uma build", "builds"],
+  ];
+  const build = buildNames.find((b) => b.id === view.profile.build);
+  show($("resumo"),
+    h("h2", "", "Resumo"),
+    todo.every(([ok]) => ok) ? null : h("div", "card", h("h3", "", "Primeiros passos"),
+      ...todo.map(([ok, text, tab]) => h("p", ok ? "dica" : "", `${ok ? "✓" : "○"} ${text} `, ok ? null : button("Abrir", () => openTab(tab))))),
+    hintCard(),
+    h("p", "destaque", day ? `Hoje: ${day.maps} ${day.maps === 1 ? "mapa" : "mapas"}, mortes: ${day.deaths}, ${dur(day.total_secs)}.` : "Hoje: nenhum mapa."),
+    h("p", "", campaign?.zone ? `Campanha: Ato ${campaign.act} — ${campaign.zone.name}, seu nível ${campaign.character_level ?? "?"}.` : "Campanha: nenhuma zona ainda."),
+    h("p", "", map ? `No mapa: ${mapName(map)}, ` : "Fora de mapa.", map ? h("span", "cronometro", dur(liveSecs())) : null),
+    h("p", "", build ? `Build do personagem: ${build.name}` : "Nenhuma build escolhida para o personagem."),
+  );
+}
+function renderAll() {
+  renderCharacters();
+  renderCampaign();
+  renderEndgame();
+  renderBosses();
+  renderWaystones();
+  renderArchived();
+  renderSummary();
+  renderMini();
+  if (shown) renderBuild();
 }
 
 // ---------- início ----------
@@ -548,11 +767,7 @@ function renderProfile(next: ProfileView) {
   const starred = view.profile.build !== next.profile.build;
   view = next;
   if (starred && !isMini) listBuilds();
-  renderCharacters();
-  renderCampaign();
-  renderEndgame();
-  renderWaystones();
-  if (shown) renderBuild();
+  renderAll();
 }
 // o snapshot só preenche o que nenhum evento preencheu: escutar primeiro e não voltar no tempo
 const seen = new Set<string>();
@@ -562,19 +777,31 @@ const gotCampaign = (s: CampaignState) => {
   campaign = s;
   renderCampaign();
   renderMini();
+  renderSummary();
   if (shown && level !== s.character_level) renderBuild();
 };
-const gotEndgame = (s: EndgameState) => { endgame = s; endgameAt = Date.now(); renderEndgame(); renderMini(); };
-const gotBosses = (s: BossState) => { bosses = s; renderBosses(); };
+const gotEndgame = (s: EndgameState) => {
+  const entered = s.current?.seed !== endgame?.current?.seed;
+  endgame = s;
+  endgameAt = Date.now();
+  renderEndgame();
+  renderMini();
+  renderSummary();
+  if (entered) renderWaystones();
+};
+const gotBosses = (s: BossState) => { bosses = s; bossesAt = Date.now(); renderBosses(); };
 Promise.all([
   on<CampaignState>("campaign", gotCampaign),
   on<EndgameState>("endgame", gotEndgame),
   on<BossState>("bosses", gotBosses),
   on<ProfileView>("profile", renderProfile),
   listen<string | null>("log://status", (e) => renderLog(e.payload)),
+  listen<string | null>("hint://state", (e) => { hint = e.payload; renderCampaign(); renderSummary(); }),
+  listen<Settings>("settings://state", (e) => { settings = e.payload; fillSettings(); renderAll(); }),
 ]).then(() => invoke<Snapshot>("snapshot")).then(async (s) => {
   if (!isMini) document.title = `Exile Hub 2 ${s.app_version}`;
   settings = s.settings;
+  hint = s.states.hint ?? null;
   fillSettings();
   renderLog(s.log_path);
   if (s.update) showUpdate(s.update);
@@ -586,6 +813,7 @@ Promise.all([
   show($("dados"), ...s.data.map((d) => h("li", "", `${d.name.replace(".json", "")}: jogo ${d.game_version.replace("poe2_production/tags/", "")}${d.local ? " (cópia local)" : ""}`)));
   if (isMini) return renderMini();
   listBackups();
+  renderSummary();
   // abre com a build do personagem, ou a última vista
   const { last } = await invoke<BuildNames>("builds");
   const id = view.profile.build ?? last;

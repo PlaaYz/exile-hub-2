@@ -9,6 +9,7 @@
     <header>
       <strong>Exile Hub 2</strong>
       <nav role="tablist">
+        <button role="tab" id="aba-resumo" data-tab="resumo" aria-controls="resumo">Resumo</button>
         <button role="tab" id="aba-campanha" data-tab="campanha" aria-controls="campanha">Campanha</button>
         <button role="tab" id="aba-builds" data-tab="builds" aria-controls="builds">Builds</button>
         <button role="tab" id="aba-endgame" data-tab="endgame" aria-controls="endgame">Endgame</button>
@@ -24,7 +25,14 @@
     <p id="aviso" class="aviso" hidden></p>
     <p id="atualizacao" class="faixa" hidden><span id="atualizacao-texto"></span> <button id="atualizar">Atualizar</button></p>
     <main>
-      <section id="campanha" role="tabpanel" aria-labelledby="aba-campanha"></section>
+      <section id="resumo" role="tabpanel" aria-labelledby="aba-resumo"></section>
+      <section id="campanha" role="tabpanel" aria-labelledby="aba-campanha">
+        <div id="campanha-estado"></div>
+        <h3>Zonas do ato</h3>
+        <label for="filtro-zona" class="dica">Filtrar pelo nome</label>
+        <input id="filtro-zona" spellcheck="false" />
+        <ul id="zonas-ato" class="zonas"></ul>
+      </section>
       <section id="builds" role="tabpanel" aria-labelledby="aba-builds">
         <label for="build-texto">Código do Path of Building ou link (pobb.in, poe.ninja, maxroll, pastebin...)</label>
         <textarea id="build-texto" rows="3" spellcheck="false"></textarea>
@@ -57,8 +65,8 @@
           </label>
           <label class="linha"><input type="checkbox" name="on_top" /> Manter a janela sempre no topo</label>
           <label class="linha"><input type="checkbox" name="no_spoiler" /> Sem spoiler: esconder passos e bônus até eu clicar</label>
-          <label class="linha"><input type="checkbox" name="hotkey" /> Ctrl+Shift+H mostra ou esconde a janela</label>
-          <label class="linha"><input type="checkbox" name="notify" /> Avisar do Windows ao entrar numa zona da campanha</label>
+          <label class="linha"><input type="checkbox" name="hotkey" /> Atalhos: Ctrl+Shift+H mostra ou esconde a janela; Ctrl+Shift+M abre o modo compacto</label>
+          <label class="linha"><input type="checkbox" name="notify" /> Avisar do Windows na primeira visita a cada zona da campanha</label>
           <button type="submit">Salvar</button>
           <p id="config-msg" aria-live="polite"></p>
         </form>
@@ -66,20 +74,34 @@
         <label class="linha">Tamanho do texto
           <select id="fonte"><option value="13">Pequeno</option><option value="14">Normal</option><option value="16">Grande</option><option value="18">Maior</option></select>
         </label>
+        <h3>Jornada</h3>
+        <p class="dica">Começar um personagem do zero com o mesmo nome: o que já foi contado é guardado à parte.</p>
+        <button type="button" id="arquivar">Arquivar jornada deste personagem</button>
+        <button type="button" id="reprocessar" title="Conta de novo a sessão do jogo em andamento com os dados atuais do app">Reprocessar sessão</button>
+        <div id="arquivados"></div>
+        <p id="jornada-msg" aria-live="polite"></p>
         <h3>Diagnóstico</h3>
         <ul id="diagnostico"></ul>
         <div id="diagnostico-extra"></div>
+        <button type="button" id="copiar-areas">Copiar áreas desconhecidas</button>
+        <button type="button" id="copiar-mensagens">Copiar mensagens não reconhecidas</button>
+        <button type="button" id="exportar-diagnostico">Exportar diagnóstico</button>
+        <button type="button" id="limpar-erros">Limpar erros</button>
+        <p id="diagnostico-msg" aria-live="polite"></p>
         <p class="dica">Joga com o cliente em português e morreu? A linha de morte em português ainda não é reconhecida: ela deve aparecer em "Mensagens que o app não reconhece".</p>
         <h3>Backup</h3>
         <p class="dica">Histórico, builds, marcações e configurações num arquivo, na pasta "backups" dos dados do app.</p>
         <button type="button" id="fazer-backup">Fazer backup</button>
         <button type="button" id="abrir-pasta">Abrir pasta de dados</button>
-        <p><select id="backup-lista"></select> <button type="button" id="restaurar">Restaurar</button> <button type="button" id="importar-builds">Importar builds do arquivo</button></p>
+        <p><select id="backup-lista"></select> <button type="button" id="restaurar">Restaurar</button> <button type="button" id="importar-builds">Importar builds do arquivo</button>
+          <button type="button" id="importar-historico">Importar histórico do arquivo</button> <button type="button" id="exportar-historico">Exportar histórico</button></p>
         <p id="backup-msg" aria-live="polite"></p>
         <h3>Dados</h3>
         <ul id="dados"></ul>
         <button type="button" id="buscar-dados">Buscar dados novos</button>
         <p id="dados-msg" aria-live="polite"></p>
+        <button type="button" id="procurar-atualizacao">Procurar atualização</button>
+        <p id="atualizacao-msg" aria-live="polite"></p>
         <p id="update-erro" class="erro"></p>
       </section>
     </main>
