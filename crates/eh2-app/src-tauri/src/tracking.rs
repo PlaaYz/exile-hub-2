@@ -1,6 +1,6 @@
 //! Segue o log e alimenta os trackers.
 use crate::*;
-use eh2_core::{AreaKind, DEFAULT_TICK, LogTailer, parse_line, paths, system_message};
+use eh2_core::{AreaKind, DEFAULT_TICK, LogTailer, SESSION_MARK, parse_line, paths, system_message};
 use tauri_plugin_notification::NotificationExt;
 
 /// Modelos de mensagem do sistema que o app não reconhece (só na memória, só na tela).
@@ -16,7 +16,14 @@ pub(crate) fn start_log(app: &AppHandle) {
     std::mem::replace(&mut *lock(&st.log_stop), stop.clone()).store(true, Ordering::Relaxed);
     *lock(&st.log_path) = path.clone();
     lock(&st.recent).clear();
-    lock(&st.unknown).clear();
+    {
+        // trocar de personagem relê a sessão: o que já foi anotado continua, sem contar de novo
+        let mut diagnosed = lock(&st.diagnosed);
+        if diagnosed.0 != path {
+            *diagnosed = (path.clone(), 0);
+            lock(&st.unknown).clear();
+        }
+    }
     *lock(&st.seen) = (0, None);
     states.clear();
 
@@ -35,12 +42,17 @@ pub(crate) fn start_log(app: &AppHandle) {
     let app = app.clone();
     thread::spawn(move || {
         let mut tailer = LogTailer::open_session(path);
+        trackers.follow(tailer.file_id(), tailer.opened_len());
         // o primeiro lote é a releitura da sessão: não avisa zona nova por ele
         let mut replay = true;
         let mut pending_area: Option<String> = None;
         while !stop.load(Ordering::Relaxed) {
             // erro de leitura (arquivo ocupado, jogo ainda não instalado) é tentado de novo no próximo giro
-            let lines = tailer.poll_lines().unwrap_or_default();
+            let lines = tailer.poll_positioned().unwrap_or_default();
+            if tailer.take_restarted() {
+                trackers.follow(tailer.file_id(), 0);
+                lock(&app.state::<AppState>().diagnosed).1 = 0;
+            }
             if !lines.is_empty() {
                 let st = app.state::<AppState>();
                 let mut states = lock(&st.states);
@@ -48,9 +60,17 @@ pub(crate) fn start_log(app: &AppHandle) {
                     break;
                 }
                 let zone_before = zone_name(&states);
-                for line in &lines {
+                let mut parsed = false;
+                for (end, line) in &lines {
+                    if line.contains(SESSION_MARK) {
+                        lock(&st.history).ensure_base(line, trackers.save());
+                    }
                     let Some(rec) = parse_line(line) else {
-                        if let Some(body) = system_message(line) {
+                        let mut diagnosed = lock(&st.diagnosed);
+                        if *end > diagnosed.1
+                            && let Some(body) = system_message(line)
+                        {
+                            diagnosed.1 = *end;
                             note_unknown(&mut lock(&st.unknown), body);
                         }
                         continue;
@@ -66,10 +86,14 @@ pub(crate) fn start_log(app: &AppHandle) {
                         }
                         recent.push_back(rec.clone());
                     }
-                    trackers.apply(&rec, &character);
+                    trackers.apply(&rec, *end, &character);
+                    parsed = true;
                 }
-                keep(&st, &trackers);
-                publish(&app, &mut states, &trackers);
+                // só linhas que o app entende mudam o que há para gravar
+                if parsed {
+                    keep(&st, &trackers);
+                    publish(&app, &mut states, &trackers);
+                }
                 let zone = zone_name(&states);
                 if !replay
                     && zone != zone_before
@@ -154,6 +178,28 @@ fn tooltip(states: &serde_json::Map<String, Value>) -> String {
         return format!("No mapa: {name} (desde {:02}:{:02})", m["started"]["hour"], m["started"]["minute"]);
     }
     zone_name(states).unwrap_or_else(|| "Exile Hub 2".into())
+}
+
+/// Muda o que é dos trackers (restaurar, arquivar, juntar, reprocessar): para o log, muda uma cópia, grava, e
+/// religa o log em qualquer caso.
+pub(crate) fn change_store<T>(app: &AppHandle, change: impl FnOnce(&mut Store) -> Result<T, String>) -> Result<T, String> {
+    let st = app.state::<AppState>();
+    let done = {
+        // com `states` preso, a thread do log vê o stop antes de gravar qualquer coisa
+        let _states = lock(&st.states);
+        lock(&st.log_stop).store(true, Ordering::Relaxed);
+        let mut history = lock(&st.history);
+        let mut next = history.clone();
+        change(&mut next).and_then(|value| {
+            if st.history_writable {
+                store::write_json(&st.dir.join("history.json"), &next)?;
+            }
+            *history = next;
+            Ok(value)
+        })
+    };
+    start_log(app);
+    done
 }
 
 /// Grava o progresso do personagem atual.

@@ -3,4 +3,4 @@ mod parse;
 mod tail;
 
 pub use parse::{parse_line, system_message};
-pub use tail::LogTailer;
+pub use tail::{LogTailer, SESSION_MARK};

@@ -62,6 +62,8 @@ struct AppState {
     /// Eventos reconhecidos desde que o log foi aberto (conta a releitura da sessão) e o último deles.
     seen: Mutex<(u64, Option<LogRecord>)>,
     unknown: Mutex<Vec<(String, u32)>>,
+    /// Log e posição até onde as mensagens não reconhecidas já foram anotadas.
+    diagnosed: Mutex<(Option<PathBuf>, u64)>,
     update_error: Mutex<Option<String>>,
     /// Versão nova achada ao abrir ({version, notes}), para a janela que carregar depois do evento.
     update: Mutex<Option<Value>>,
@@ -113,6 +115,7 @@ fn main() {
                 builds_writable,
                 seen: Mutex::default(),
                 unknown: Mutex::default(),
+                diagnosed: Mutex::default(),
                 update_error: Mutex::default(),
                 dir,
                 data,

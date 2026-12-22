@@ -14,13 +14,25 @@ use crate::logic::{self, GameData};
 
 /// Até onde o log já foi contado: segundo do último evento e quantos eventos daquele segundo.
 /// Reler a sessão ao abrir pula esses, então nada é contado duas vezes.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+/// Até onde o log já foi contado.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Cursor {
+    /// Primeira linha do Client.txt; vazio = salvo por uma versão que só guardava o horário.
+    pub file: String,
+    /// Posição logo depois da última linha contada.
+    pub offset: u64,
+    /// Horário e processo dessa linha: valem quando o arquivo é outro.
     pub secs: i64,
-    pub n: u32,
-    /// Processo do jogo que escreveu o evento; 0 = salvo por uma versão que não guardava.
     pub pid: u32,
+}
+
+/// O estado de um personagem antes de qualquer linha da sessão do jogo, para reprocessar.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Base {
+    pub session: String,
+    pub saved: Saved,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -43,6 +55,7 @@ pub struct Store {
     pub unknown_areas: Vec<UnknownArea>,
     /// Textos dos últimos waystones lidos, o mais novo primeiro.
     pub waystones: Vec<String>,
+    pub bases: BTreeMap<String, Base>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -55,6 +68,8 @@ pub struct Profile {
     pub build: Option<u64>,
     /// Waystone anotado num mapa (`area_id:seed`).
     pub map_notes: BTreeMap<String, MapNote>,
+    /// Jornada encerrada: não aparece na lista de personagens.
+    pub archived: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -73,7 +88,8 @@ pub struct UnknownArea {
 
 const UNKNOWN_AREAS_MAX: usize = 100;
 const WAYSTONES_MAX: usize = 10;
-const MAP_NOTES_MAX: usize = 100;
+const MAP_NOTES_MAX: usize = 200;
+const HISTORY_MAX: usize = 100;
 
 impl Store {
     /// O estado do personagem `name`, que passa a ser o ativo.
@@ -81,7 +97,9 @@ impl Store {
         let typed = name.trim().to_owned();
         let name = typed.to_lowercase();
         if name != self.active {
-            let read_until = self.characters.get(&self.active).map(|s| s.cursor).unwrap_or_default();
+            let read_until = self.characters.get(&self.active).map(|s| s.cursor.clone()).unwrap_or_default();
+            // o ponto de partida de antes da troca incluiria o que o outro jogou
+            self.bases.remove(&name);
             if self.active.is_empty() && !self.characters.contains_key(&name) {
                 // primeiro nome digitado: o que já foi contado é dele
                 if let Some(s) = self.characters.remove("") {
@@ -93,14 +111,18 @@ impl Store {
             } else {
                 // o que o outro personagem jogou não vira deste; o tempo parado não conta como mapa nem luta
                 let s = self.characters.entry(name.clone()).or_default();
-                s.cursor = s.cursor.max(read_until);
+                if read_until.offset > 0 || read_until.secs > 0 {
+                    s.cursor = read_until;
+                }
                 s.endgame.pid = 0;
                 s.bosses.pid = 0;
             }
             self.active = name;
         }
         if !typed.is_empty() {
-            self.profile().display = typed;
+            let profile = self.profile();
+            profile.display = typed;
+            profile.archived = false;
         }
         self.characters.get(&self.active).cloned().unwrap_or_default()
     }
@@ -111,13 +133,85 @@ impl Store {
 
     /// Os nomes já usados, como foram digitados.
     pub fn names(&self) -> Vec<String> {
-        let mut names: Vec<String> = self.characters.keys().chain(self.profiles.keys()).filter(|k| !k.is_empty()).cloned().collect();
+        self.listed(false)
+    }
+
+    fn listed(&self, archived: bool) -> Vec<String> {
+        let mut names: Vec<&String> = self.characters.keys().chain(self.profiles.keys()).filter(|k| !k.is_empty()).collect();
         names.sort();
         names.dedup();
         names
-            .iter()
+            .into_iter()
+            .filter(|k| self.profiles.get(*k).is_some_and(|p| p.archived) == archived)
             .map(|k| self.profiles.get(k).map(|p| p.display.clone()).filter(|d| !d.is_empty()).unwrap_or_else(|| k.clone()))
             .collect()
+    }
+
+    /// Encerra a jornada do personagem atual: o que ele tem vai para "nome (arquivado data)" e o nome começa do zero,
+    /// a partir de onde o log já foi lido.
+    pub fn archive(&mut self, date: &str) -> Result<String, String> {
+        if self.active.is_empty() {
+            return Err("Digite o nome do personagem antes de arquivar.".into());
+        }
+        let display = self.profile().display.clone();
+        let mut title = format!("{display} (arquivado {date})");
+        let mut n = 1;
+        while self.characters.contains_key(&title.to_lowercase()) || self.profiles.contains_key(&title.to_lowercase()) {
+            n += 1;
+            title = format!("{display} (arquivado {date} {n})");
+        }
+        let key = title.to_lowercase();
+        let old = self.characters.remove(&self.active).unwrap_or_default();
+        let fresh = Saved { cursor: old.cursor.clone(), ..Default::default() };
+        self.characters.insert(key.clone(), old);
+        let mut profile = self.profiles.remove(&self.active).unwrap_or_default();
+        profile.display = title.clone();
+        profile.archived = true;
+        self.profiles.insert(key, profile);
+        self.characters.insert(self.active.clone(), fresh);
+        self.profile().display = display;
+        self.bases.remove(&self.active);
+        Ok(title)
+    }
+
+    /// Guarda o ponto de partida desta sessão do jogo, uma vez só.
+    pub fn ensure_base(&mut self, session: &str, saved: Saved) {
+        if self.bases.get(&self.active).is_none_or(|b| b.session != session) {
+            self.bases.insert(self.active.clone(), Base { session: session.to_owned(), saved });
+        }
+    }
+
+    /// Volta ao ponto de partida: reler o log depois disto conta a sessão de novo, uma vez só.
+    pub fn rewind(&mut self) -> Result<(), String> {
+        let base = self.bases.get(&self.active).ok_or("Ainda não há o ponto de partida desta sessão do jogo.")?;
+        self.characters.insert(self.active.clone(), base.saved.clone());
+        Ok(())
+    }
+
+    /// Junta mapas e lutas de um arquivo aos do personagem atual, sem repetir. Nunca mexe no cursor.
+    pub fn merge_history(&mut self, maps: Vec<eh2_endgame::MapSession>, bosses: Vec<eh2_bosses::BossSession>) -> usize {
+        let saved = self.characters.entry(self.active.clone()).or_default();
+        let before = (saved.endgame.history.len(), saved.bosses.history.len());
+        let mut added = 0;
+        let h = &mut saved.endgame.history;
+        for m in maps {
+            if !h.iter().any(|x| x.seed == m.seed && x.area_id == m.area_id && x.started == m.started) {
+                h.push(m);
+                added += 1;
+            }
+        }
+        h.sort_by_key(|m| m.started.seconds());
+        h.drain(..h.len().saturating_sub(HISTORY_MAX.max(before.0)));
+        let h = &mut saved.bosses.history;
+        for b in bosses {
+            if !h.iter().any(|x| x.boss == b.boss && x.started_at == b.started_at) {
+                h.push(b);
+                added += 1;
+            }
+        }
+        h.sort_by_key(|b| b.started_at.seconds());
+        h.drain(..h.len().saturating_sub(HISTORY_MAX.max(before.1)));
+        added
     }
 
     pub fn profile_view(&mut self) -> serde_json::Value {
@@ -144,11 +238,17 @@ impl Store {
     }
 
     pub fn note_map(&mut self, key: String, note: MapNote) {
+        // passando do teto, saem as anotações de mapas que já não estão no histórico (nunca a nova)
+        let alive: BTreeSet<String> = self
+            .characters
+            .get(&self.active)
+            .map(|s| s.endgame.history.iter().chain(&s.endgame.current).map(|m| format!("{}:{}", m.area_id, m.seed)).collect())
+            .unwrap_or_default();
         let notes = &mut self.profile().map_notes;
-        notes.insert(key, note);
-        while notes.len() > MAP_NOTES_MAX {
-            notes.pop_first();
+        if notes.len() >= MAP_NOTES_MAX {
+            notes.retain(|k, _| alive.contains(k));
         }
+        notes.insert(key, note);
     }
 
     pub fn put(&mut self, saved: Saved) {
@@ -161,10 +261,11 @@ pub struct Trackers {
     pub endgame: MapTracker,
     pub bosses: BossTracker,
     cursor: Cursor,
-    /// Eventos do segundo do cursor que a releitura ainda vai pular.
-    repeated: u32,
-    /// A releitura já passou do que estava salvo: daqui em diante tudo conta, mesmo se o relógio voltar.
-    caught_up: bool,
+    /// O que já estava contado ao abrir: só vale para a releitura.
+    saved: Cursor,
+    file: String,
+    /// Linhas que terminam até aqui já estavam no arquivo quando o app abriu.
+    replay_until: u64,
 }
 
 impl Trackers {
@@ -173,9 +274,10 @@ impl Trackers {
             campaign: CampaignTracker::new(data.route.clone()),
             endgame: MapTracker::new(data.endgame.clone()),
             bosses: BossTracker::new(data.bosses.clone()),
-            cursor: saved.cursor,
-            repeated: saved.cursor.n,
-            caught_up: false,
+            cursor: saved.cursor.clone(),
+            saved: saved.cursor.clone(),
+            file: String::new(),
+            replay_until: u64::MAX,
         };
         t.campaign.restore(saved.campaign);
         t.endgame.restore(saved.endgame);
@@ -183,28 +285,37 @@ impl Trackers {
         t
     }
 
-    /// `me` = nome do personagem nas configurações.
-    pub fn apply(&mut self, record: &LogRecord, me: &str) {
+    /// Qual arquivo está sendo lido e o tamanho dele na abertura.
+    pub fn follow(&mut self, file: String, replay_until: u64) {
+        self.file = file;
+        self.replay_until = replay_until;
+    }
+
+    fn counted(&self, record: &LogRecord, end: u64) -> bool {
+        if end > self.replay_until {
+            return false;
+        }
+        let c = &self.saved;
+        if c.offset > 0 && c.file == self.file {
+            return end <= c.offset;
+        }
+        // arquivo novo ou salvo antigo: pelo horário; outro processo é um jogo aberto depois, mesmo com o relógio mais cedo
+        record.time.seconds() <= c.secs && (c.pid == 0 || record.pid == c.pid)
+    }
+
+    /// `end` = posição logo depois da linha no arquivo; `me` = nome do personagem nas configurações.
+    pub fn apply(&mut self, record: &LogRecord, end: u64, me: &str) {
+        if self.counted(record, end) {
+            return;
+        }
         let secs = record.time.seconds();
-        // outro processo é um jogo aberto depois do que foi salvo, mesmo com o relógio mais cedo
-        let new_game = self.cursor.pid != 0 && record.pid != self.cursor.pid;
-        if !self.caught_up && !new_game {
-            if secs < self.cursor.secs {
-                return;
-            }
-            if secs == self.cursor.secs && self.repeated > 0 {
-                self.repeated -= 1;
-                return;
-            }
-        }
-        self.caught_up = true;
-        // o cursor é o maior horário já contado deste jogo: relógio que volta não faz contar de novo ao reabrir
-        if new_game || secs > self.cursor.secs {
-            self.cursor = Cursor { secs, n: 1, pid: record.pid };
-        } else if secs == self.cursor.secs {
-            self.cursor.n += 1;
-            self.cursor.pid = record.pid;
-        }
+        let same_game = record.pid == self.cursor.pid;
+        self.cursor = Cursor {
+            file: self.file.clone(),
+            offset: end,
+            secs: if same_game { secs.max(self.cursor.secs) } else { secs },
+            pid: record.pid,
+        };
         if logic::is_other_player(&record.event, me) {
             return;
         }
@@ -214,7 +325,7 @@ impl Trackers {
     }
 
     pub fn save(&self) -> Saved {
-        Saved { campaign: self.campaign.save(), endgame: self.endgame.save(), bosses: self.bosses.save(), cursor: self.cursor }
+        Saved { campaign: self.campaign.save(), endgame: self.endgame.save(), bosses: self.bosses.save(), cursor: self.cursor.clone() }
     }
 }
 
@@ -296,25 +407,55 @@ mod tests {
         logic::load_all(Path::new("this-dir-does-not-exist")).unwrap()
     }
 
+    /// As linhas com a posição em que cada uma termina, como o leitor do log entrega.
+    fn positioned(text: &str) -> Vec<(u64, LogRecord)> {
+        let mut end = 0;
+        text.split_inclusive('\n')
+            .filter_map(|line| {
+                end += line.len() as u64;
+                parse_line(line.trim_end()).map(|r| (end, r))
+            })
+            .collect()
+    }
+
+    fn run(t: &mut Trackers, lines: &[(u64, LogRecord)], me: &str) {
+        lines.iter().for_each(|(end, r)| t.apply(r, *end, me));
+    }
+
+    /// Abre o app sobre o que foi salvo, com o arquivo `file` já no tamanho dos `lines`.
+    fn reopen(data: &GameData, saved: Saved, file: &str, lines: &[(u64, LogRecord)]) -> Trackers {
+        let mut t = Trackers::new(data, saved);
+        t.follow(file.to_owned(), lines.last().map_or(0, |l| l.0));
+        t
+    }
+
     fn feed(t: &mut Trackers, me: &str) {
-        LOG.lines().filter_map(parse_line).for_each(|r| t.apply(&r, me));
+        run(t, &positioned(LOG), me);
+    }
+
+    fn area(pid: u32, time: &str, area: &str, seed: u32) -> String {
+        format!("2026/05/19 {time} 1 2 [DEBUG Client {pid}] Generating level 79 area \"{area}\" with seed {seed}\n")
     }
 
     #[test]
     fn replay_through_the_three_trackers_and_twice_counts_once() {
         let data = data();
-        let mut t = Trackers::new(&data, Saved::default());
-        feed(&mut t, "Exile");
+        let lines = positioned(LOG);
+        let mut t = reopen(&data, Saved::default(), "a", &[]);
+        run(&mut t, &lines, "Exile");
         let (c, e, b) = (t.campaign.state(), t.endgame.state(), t.bosses.state());
         assert_eq!(c.zone.as_ref().map(|z| z.area_id.as_str()), Some("G1_2"));
         assert_eq!(c.character_level, Some(3));
         assert_eq!(e.history.len(), 1);
         assert_eq!(e.history[0].deaths, 1);
         assert_eq!(b.history.len(), 1);
-        // reabrir o app relê a mesma sessão por cima do que foi salvo
-        let mut again = Trackers::new(&data, t.save());
-        feed(&mut again, "Exile");
-        assert_eq!((again.campaign.state(), again.endgame.state(), again.bosses.state()), (c, e, b));
+        // reabrir o app relê a mesma sessão por cima do que foi salvo, duas vezes
+        for _ in 0..2 {
+            let mut again = reopen(&data, t.save(), "a", &lines);
+            run(&mut again, &lines, "Exile");
+            assert_eq!((again.campaign.state(), again.endgame.state(), again.bosses.state()), (c.clone(), e.clone(), b.clone()));
+            t = again;
+        }
     }
 
     #[test]
@@ -339,31 +480,103 @@ mod tests {
     #[test]
     fn clock_going_back_loses_nothing_and_counts_once() {
         let data = data();
-        let line = |pid: u32, time: &str, area: &str| {
-            parse_line(&format!("2026/05/19 {time} 1 2 [DEBUG Client {pid}] Generating level 79 area \"{area}\" with seed 1")).unwrap()
-        };
-        let session = [line(1, "23:00:00", "MapWoodland"), line(1, "22:10:00", "G_Endgame_Town"), line(1, "22:11:00", "MapMezzanine")];
-        let mut t = Trackers::new(&data, Saved::default());
-        session.iter().for_each(|r| t.apply(r, ""));
+        let session =
+            area(1, "23:00:00", "MapWoodland", 1) + &area(1, "22:10:00", "G_Endgame_Town", 1) + &area(1, "22:11:00", "MapMezzanine", 2);
+        let mut t = reopen(&data, Saved::default(), "a", &[]);
+        run(&mut t, &positioned(&session), "");
         assert_eq!(t.endgame.state().history.len(), 1);
-        // reabrir relê a sessão inteira, com o relógio voltando no meio
-        let mut again = Trackers::new(&data, t.save());
-        session.iter().for_each(|r| again.apply(r, ""));
-        assert_eq!(again.endgame.state(), t.endgame.state());
-        // jogo aberto de novo com o relógio mais cedo que o já contado
-        again.apply(&line(2, "08:00:00", "MapWoodland"), "");
+        // reabre com o relógio ainda atrás e a linha nova das 22:12 conta, uma vez
+        let mut again = reopen(&data, t.save(), "a", &positioned(&session));
+        let longer = session + &area(1, "22:12:00", "MapWoodland", 3);
+        run(&mut again, &positioned(&longer), "");
         assert_eq!(again.endgame.state().history.len(), 2);
+        assert_eq!(again.endgame.state().current.map(|m| m.seed), Some(3));
+    }
+
+    #[test]
+    fn truncated_file_and_another_file() {
+        let data = data();
+        let first = positioned(&(area(1, "10:00:00", "MapWoodland", 1) + &area(1, "10:05:00", "G_Endgame_Town", 1)));
+        let mut t = reopen(&data, Saved::default(), "a", &[]);
+        run(&mut t, &first, "");
+        // apagado com o app aberto: tudo depois é novo, mesmo em posições já passadas
+        t.follow("b".into(), 0);
+        run(&mut t, &positioned(&area(2, "10:10:00", "MapMezzanine", 2)), "");
+        assert_eq!(t.endgame.state().current.map(|m| m.seed), Some(2));
+        // outro arquivo na abertura: o horário evita contar de novo o que já foi visto
+        let mut other = reopen(&data, t.save(), "c", &first);
+        run(&mut other, &positioned(&area(2, "10:00:00", "MapWoodland", 1)), "");
+        assert_eq!(other.endgame.state().history.len(), 1);
+    }
+
+    #[test]
+    fn rewind_recounts_the_session_once_and_archive_starts_clean() {
+        let data = data();
+        let lines = positioned(LOG);
+        let mut store = Store::default();
+        let mut t = reopen(&data, store.switch("Exile"), "a", &[]);
+        store.ensure_base("s1", t.save());
+        run(&mut t, &lines, "Exile");
+        store.put(t.save());
+        let counted = t.endgame.state();
+        for _ in 0..2 {
+            store.rewind().unwrap();
+            let mut again = reopen(&data, store.switch("Exile"), "a", &lines);
+            // o mesmo marcador não sobrescreve o ponto de partida
+            store.ensure_base("s1", again.save());
+            run(&mut again, &lines, "Exile");
+            store.put(again.save());
+            assert_eq!(again.endgame.state(), counted);
+        }
+        let old = store.archive("2026-05-19").unwrap();
+        assert_eq!(store.names(), ["Exile"]);
+        assert_eq!(store.listed(true), [old.clone()]);
+        assert!(store.rewind().is_err());
+        let mut fresh = reopen(&data, store.switch("Exile"), "a", &lines);
+        run(&mut fresh, &lines, "Exile");
+        assert!(fresh.endgame.state().history.is_empty());
+        assert_eq!(store.switch(&old).endgame.history.len(), 1);
+        assert_eq!(store.names(), ["Exile", old.as_str()]);
+    }
+
+    #[test]
+    fn imported_history_is_merged_without_repeats() {
+        let data = data();
+        let mut store = Store::default();
+        let mut t = Trackers::new(&data, store.switch("Exile"));
+        feed(&mut t, "Exile");
+        store.put(t.save());
+        let saved = t.save();
+        let (maps, bosses) = (saved.endgame.history, saved.bosses.history);
+        assert_eq!(store.merge_history(maps.clone(), bosses.clone()), 0);
+        store.switch("Outro");
+        assert_eq!(store.merge_history(maps, bosses), 2);
     }
 
     #[test]
     fn files_saved_by_older_versions_still_load() {
-        for text in [include_str!("fixtures/history-0.4.0.json"), include_str!("fixtures/history-0.4.1.json")] {
+        let old = [
+            include_str!("fixtures/history-0.4.0.json"),
+            include_str!("fixtures/history-0.4.1.json"),
+            include_str!("fixtures/history-0.5.0.json"),
+        ];
+        for text in old {
             let mut store: Store = serde_json::from_str(text).unwrap();
             let saved = store.switch("Exile");
             assert_eq!((saved.endgame.history.len(), saved.bosses.history.len()), (1, 1));
         }
         let builds: BuildList = serde_json::from_str(include_str!("fixtures/builds-0.4.1.json")).unwrap();
         assert_eq!(builds.builds.len(), 1);
+        let builds: BuildList = serde_json::from_str(include_str!("fixtures/builds-0.5.0.json")).unwrap();
+        assert!(builds.builds[0].done_gems.contains("0-0"));
+        let now: Store = serde_json::from_str(include_str!("fixtures/history-0.5.0.json")).unwrap();
+        assert!(now.profiles["exile"].map_notes.contains_key("MapWoodland:12"));
+        // salvo antigo sobre o mesmo log: nada é contado de novo ao atualizar o app
+        let data = data();
+        let mut upgraded = reopen(&data, now.characters["exile"].clone(), "a", &positioned(LOG));
+        let before = upgraded.endgame.state().history.len();
+        run(&mut upgraded, &positioned(LOG), "Exile");
+        assert_eq!(upgraded.endgame.state().history.len(), before);
     }
 
     /// A tela lê estes campos: renomear um sem perceber quebra a janela.
