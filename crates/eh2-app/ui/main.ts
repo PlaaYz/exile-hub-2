@@ -148,6 +148,7 @@ form.addEventListener("submit", async (ev) => {
   try {
     await invoke("save_settings", { settings: s });
     $("config-msg").textContent = "Salvo.";
+    $("preco-saida").textContent = "";
     $("atalho").textContent = s.shortcut;
   } catch (e) {
     $("config-msg").textContent = String(e);

@@ -249,7 +249,9 @@ fn update_data_files(app: &AppHandle) -> Result<Vec<String>, String> {
         return Err(errors.join(" "));
     }
     // marca a checagem do dia só quando deu certo: abrir sem internet não trava por 24 h
-    let _ = std::fs::write(st.dir.join(DATA_CHECK_FILE), "");
+    if errors.is_empty() {
+        let _ = std::fs::write(st.dir.join(DATA_CHECK_FILE), "");
+    }
     Ok(changed)
 }
 
@@ -327,10 +329,10 @@ fn save_settings(app: AppHandle, st: State<'_, AppState>, settings: Settings) ->
     }
     let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
     std::fs::write(st.dir.join("settings.json"), text).map_err(|e| format!("Não deu para salvar as configurações: {e}"))?;
-    let path_changed = settings.log_path != old.log_path;
+    let restart = settings.log_path != old.log_path || settings.character != old.character;
     *lock(&st.settings) = settings;
-    // reiniciar zera os trackers: só se o log mudou ou ainda não foi achado
-    if path_changed || lock(&st.log_path).is_none() {
+    // reiniciar zera os trackers: só se o log ou o personagem mudou, ou o log ainda não foi achado
+    if restart || lock(&st.log_path).is_none() {
         start_log(&app);
     }
     Ok(())
