@@ -330,3 +330,12 @@ Toda regra de jogo fica nos crates; a UI só mostra estado e chama comandos.
 - Diagnóstico: mensagens de sistema não reconhecidas (só na memória, nunca no relatório de bug) e áreas fora dos dados.
 - Backup/restauração em `<app_data>/backups`; erros em `<app_data>/eh2-app.log`.
 - Fora do escopo: fala de chefe (sem fonte), assinatura Authenticode, prova do updater ao vivo (só depois de publicar).
+
+## 0.6.0
+
+- Cursor do log por posição: `{file, offset, secs, pid}`. Linhas novas sempre contam; na releitura pula até `offset` se o arquivo é o mesmo, senão por horário (salvos antigos, arquivo trocado).
+- `Store.bases`: estado de cada personagem antes da sessão do jogo, usado por "Reprocessar sessão".
+- Mudança no que é dos trackers (restaurar, arquivar, juntar histórico, reprocessar) passa por `change_store`: para o log, grava, religa.
+- Exportação de histórico tem `kind: exile-hub-2/history`; importar nunca traz cursor.
+- "Matei" é marcação do usuário (`Profile.done`), nunca leitura do log.
+- Passos: opcional/chefe vêm do começo do texto ("Opcional", "Matar "); o `campaign.json` não mudou de formato.

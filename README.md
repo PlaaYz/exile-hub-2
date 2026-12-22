@@ -5,10 +5,11 @@ não automatiza teclas, não lê a memória do jogo e não consulta a API de tra
 
 ## O que faz
 
+- **Resumo:** o dia, a zona atual, o mapa e a build do personagem, com os primeiros passos para configurar.
 - **Campanha:** zona atual, passos e bônus do ato para marcar, progresso por ato e a próxima zona.
 - **Builds:** importa um código ou link do Path of Building 2, guarda, compara e marca as gemas prontas.
-- **Endgame e Chefes:** histórico de mapas e lutas, resumo por dia, mapa e chefe, exportação em CSV e leitor de waystone.
-- **Companhia:** fica na bandeja, tem modo compacto, atalho Ctrl+Shift+H e aviso de zona opcionais, backup e diagnóstico.
+- **Endgame e Chefes:** histórico de mapas e lutas, resumo por dia, mapa e chefe, cobertura de tiers, exportação em CSV e JSON e leitor de waystone.
+- **Companhia:** fica na bandeja, tem modo compacto, atalhos Ctrl+Shift+H e Ctrl+Shift+M e aviso de zona nova opcionais, backup, arquivar jornada, reprocessar a sessão e diagnóstico.
 
 Alguns dados ainda são incompletos: chefes, objetivos de várias zonas e a linha de morte do cliente em português.
 
