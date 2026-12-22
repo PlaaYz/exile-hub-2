@@ -213,7 +213,7 @@ function renderBosses() {
     s.current
       ? h("div", "card", h("h3", "", s.current.boss), h("p", "", `${s.in_arena ? "Na arena" : "Saiu da arena"}. Entrou ${times(s.current.attempts)}, ${result(s.current.deaths)}. Tempo: ${dur(s.current.duration_secs)}.`))
       : h("p", "vazio", "Fora de arena de pinnacle."),
-    t ? h("p", "", `Últimas ${t.fights} lutas: ${t.attempts} entradas, ${t.deaths} mortes, tempo total ${dur(t.total_secs)}, média ${dur(t.avg_secs)}.`) : null,
+    t ? h("p", "", `Total do histórico — lutas: ${t.fights}, entradas: ${t.attempts}, mortes: ${t.deaths}, tempo total ${dur(t.total_secs)}, média ${dur(t.avg_secs)}.`) : null,
     s.per_boss.length ? h("h3", "", "Por chefe") : null,
     s.per_boss.length ? table(["Chefe", "Lutas", "Entradas", "Entradas hoje", "Mortes", "Tempo médio"],
       s.per_boss.map((b) => [b.boss, b.fights, b.attempts, b.attempts_by_day[today()] ?? 0, b.deaths, dur(b.avg_secs)])) : null,
