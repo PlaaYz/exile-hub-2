@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-type Settings = { log_path: string; league: string; contact: string; shortcut: string; character: string };
+type Settings = { log_path: string; character: string };
 type Zone = { area_id: string; name: string; level: number; steps: string[] };
 type CampaignState = { act: number | null; zone: Zone | null; next_zone: Zone | null; character_level: number | null; area_level: number | null; level_gap: number | null };
 type MapSession = { area_id: string; name: string | null; area_level: number; tier: number | null; duration_secs: number; deaths: number };
@@ -13,7 +13,6 @@ type Snapshot = {
   app_version: string;
   settings: Settings;
   log_path: string | null;
-  shortcut_error: string | null;
   update: Update | null;
   states: { campaign?: CampaignState; endgame?: EndgameState; bosses?: BossState };
   data: { name: string; game_version: string; local: boolean }[];
@@ -23,8 +22,6 @@ type Build = {
   skill_groups: { label: string | null; slot: string | null; enabled: boolean; gems: { name: string; level: number; quality: number; support: boolean; enabled: boolean }[] }[];
   items: { slot: string; text: string }[];
 };
-type PriceOut = { error: string } | { item: string; result: { prices: { amount: number; currency: string }[]; total: number; url: string } };
-
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** Cria um elemento só com textContent: texto do log, do clipboard e da build nunca vira HTML. */
@@ -93,25 +90,6 @@ function renderLog(path: string | null) {
   $("log-atual").textContent = path ? `Lendo: ${path}` : "Nenhum log encontrado.";
 }
 
-// ---------- price check ----------
-const MOEDAS: Record<string, string> = { exalted: "Exalted Orb", chaos: "Chaos Orb", divine: "Divine Orb", aug: "Orb of Augmentation", transmute: "Orb of Transmutation", regal: "Regal Orb", alch: "Orb of Alchemy", vaal: "Vaal Orb", annul: "Orb of Annulment", mirror: "Mirror of Kalandra" };
-function renderPrice(out: PriceOut) {
-  const el = $("preco-saida");
-  if ("error" in out) {
-    const config = /^(Falta|Escolha a liga)/.test(out.error) ? h("button", "", "Abrir Configurações") : null;
-    config?.addEventListener("click", () => openTab("config"));
-    return show(el, h("p", "erro", out.error), config);
-  }
-  const { prices, total, url } = out.result;
-  show(el,
-    h("h3", "", out.item),
-    h("p", "", `${total} anúncios encontrados (${prices.length} com preço).`),
-    prices.length ? table(["Preço", "Moeda"], prices.map((p) => [p.amount, MOEDAS[p.currency] ?? p.currency])) : h("p", "vazio", "Nenhum anúncio com preço."),
-    h("p", "dica", "Busca no site: "), h("p", "url", url),
-  );
-}
-$("checar").addEventListener("click", () => invoke("check_price"));
-
 // ---------- builds ----------
 $("importar").addEventListener("click", async () => {
   const el = $("build-saida");
@@ -137,10 +115,9 @@ $("importar").addEventListener("click", async () => {
 // ---------- configurações ----------
 const form = $<HTMLFormElement>("form-config");
 const field = (n: keyof Settings) => form.elements.namedItem(n) as HTMLInputElement;
-const keys: (keyof Settings)[] = ["log_path", "character", "league", "contact", "shortcut"];
+const keys: (keyof Settings)[] = ["log_path", "character"];
 function fillSettings(s: Settings) {
   keys.forEach((k) => (field(k).value = s[k]));
-  $("atalho").textContent = s.shortcut;
 }
 form.addEventListener("submit", async (ev) => {
   ev.preventDefault();
@@ -148,17 +125,6 @@ form.addEventListener("submit", async (ev) => {
   try {
     await invoke("save_settings", { settings: s });
     $("config-msg").textContent = "Salvo.";
-    $("preco-saida").textContent = "";
-    $("atalho").textContent = s.shortcut;
-  } catch (e) {
-    $("config-msg").textContent = String(e);
-  }
-});
-$("buscar-ligas").addEventListener("click", async () => {
-  try {
-    const ls = await invoke<string[]>("leagues");
-    show($("ligas"), ...ls.map((l) => Object.assign(document.createElement("option"), { value: l })));
-    $("config-msg").textContent = `${ls.length} ligas. Escolha uma e salve.`;
   } catch (e) {
     $("config-msg").textContent = String(e);
   }
@@ -208,21 +174,11 @@ listen<CampaignState>("campaign://state", (e) => renderCampaign(e.payload));
 listen<EndgameState>("endgame://state", (e) => renderEndgame(e.payload));
 listen<BossState>("bosses://state", (e) => renderBosses(e.payload));
 listen<string | null>("log://status", (e) => renderLog(e.payload));
-listen("price://busy", () => { openTab("preco"); show($("preco-saida"), h("p", "dica", "Consultando...")); });
-listen<PriceOut>("price://result", (e) => { openTab("preco"); renderPrice(e.payload); });
-
 invoke<Snapshot>("snapshot").then((s) => {
   document.title = `Exile Hub 2 ${s.app_version}`;
   fillSettings(s.settings);
   renderLog(s.log_path);
   if (s.update) showUpdate(s.update);
-  if (s.shortcut_error) {
-    const msg = `${s.shortcut_error}. Troque o atalho nas Configurações e salve.`;
-    $("config-msg").textContent = msg;
-    // em todas as abas: sem isso o Price check continua mandando apertar um atalho que não funciona
-    $("atalho").textContent = "atalho com erro";
-    $("preco-saida").textContent = msg;
-  }
   if (s.states.campaign) renderCampaign(s.states.campaign);
   if (s.states.endgame) renderEndgame(s.states.endgame);
   if (s.states.bosses) renderBosses(s.states.bosses);

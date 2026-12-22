@@ -1,6 +1,6 @@
 // sem console também no debug: o abrir.bat abre só a janela
 #![windows_subsystem = "windows"]
-//! Liga os crates na janela: log -> trackers -> eventos Tauri, price check pelo atalho, builds,
+//! Liga os crates na janela: log -> trackers -> eventos Tauri, builds,
 //! configurações e relatório de bug. Nenhuma regra de jogo aqui; o app nunca simula tecla nem clique.
 mod logic;
 
@@ -12,33 +12,22 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread,
-    time::{Duration, Instant, SystemTime},
+    time::Duration,
 };
 
 use eh2_bosses::BossTracker;
 use eh2_campaign::CampaignTracker;
-use eh2_core::{DEFAULT_TICK, EventBus, GameEvent, LogRecord, LogTailer, Module, RateGate, parse_item_text, paths};
-use eh2_price_check::{StatIndex, TradeClient, Transport, UreqTransport};
-use logic::{GameData, RECENT_EVENTS, Settings, user_agent};
+use eh2_core::{DEFAULT_TICK, EventBus, GameEvent, LogRecord, LogTailer, Module, paths};
+use logic::{GameData, RECENT_EVENTS, Settings};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_updater::UpdaterExt;
 
-const SITE: &str = "https://www.pathofexile.com";
-/// Bloqueio depois de um 429 sem cabeçalhos de limite (mesmo valor do eh2-price-check).
-const BLIND_429_WAIT: u64 = 10;
 const MAX_REDIRECTS: usize = 3;
-const STATS_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+const DATA_CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// Checagem automática de dados novos: no máximo uma vez por dia (hora guardada no mtime deste arquivo).
 const DATA_CHECK_FILE: &str = "data-check.txt";
-
-struct Trade {
-    user_agent: String,
-    client: TradeClient<UreqTransport>,
-    stats_at: Option<SystemTime>,
-}
 
 struct AppState {
     dir: PathBuf,
@@ -49,12 +38,6 @@ struct AppState {
     recent: Mutex<VecDeque<LogRecord>>,
     log_path: Mutex<Option<PathBuf>>,
     log_stop: Mutex<Arc<AtomicBool>>,
-    trade: Mutex<Option<Trade>>,
-    /// Ligas e stats da trade: outra política de limite que search/fetch.
-    data_gate: Mutex<RateGate>,
-    leagues: Mutex<Option<Vec<String>>>,
-    /// Erro ao registrar o atalho (mostrado na aba Configurações).
-    shortcut_error: Mutex<Option<String>>,
     /// Versão nova achada ao abrir ({version, notes}), para a janela que carregar depois do evento.
     update: Mutex<Option<Value>>,
 }
@@ -124,19 +107,24 @@ fn start_log(app: &AppHandle) {
     });
 }
 
-// ---------- rede (ligas, stats, links de build) ----------
+// ---------- rede (links de build e dados) ----------
 
-/// Download fora da GGG (link de build): segue até 3 redirecionamentos, só para o mesmo host.
+/// Download (link de build ou dados): segue até 3 redirecionamentos, só para o mesmo host.
 fn download(url: &str) -> Result<String, String> {
-    let ua = logic::download_user_agent();
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).redirects(0).user_agent(&logic::user_agent()).build();
     let mut url = url.to_owned();
     for _ in 0..=MAX_REDIRECTS {
-        let resp = UreqTransport::default().request(&url, &ua, None).map_err(|e| e.to_string())?;
-        if !(300..=399).contains(&resp.status) {
-            return ok_body(&url, resp.status, resp.body);
+        let resp = match agent.get(&url).call() {
+            Ok(r) | Err(ureq::Error::Status(_, r)) => r,
+            Err(e) => return Err(e.to_string()),
+        };
+        let status = resp.status();
+        if !(300..=399).contains(&status) {
+            let body = resp.into_string().map_err(|e| e.to_string())?;
+            return ok_body(&url, status, body);
         }
-        let location = resp.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("Location")).map(|(_, v)| v.as_str()).unwrap_or_default();
-        url = logic::same_host_redirect(&url, location)?;
+        let location = resp.header("Location").unwrap_or_default().to_owned();
+        url = logic::same_host_redirect(&url, &location)?;
     }
     Err(format!("Redirecionamentos demais (mais de {MAX_REDIRECTS}) ao baixar {url}."))
 }
@@ -145,52 +133,6 @@ fn ok_body(url: &str, status: u16, body: String) -> Result<String, String> {
     match status {
         200..=299 => Ok(body),
         s => Err(format!("{url} respondeu HTTP {s}.")),
-    }
-}
-
-/// API da GGG: passa pelo gate e não segue redirecionamento nenhum (um 3xx vira erro).
-fn ggg_get(url: &str, ua: &str, gate: &Mutex<RateGate>) -> Result<String, String> {
-    let mut g = lock(gate);
-    let wait = g.wait(Instant::now());
-    if !wait.is_zero() {
-        return Err(format!("Limite da API da GGG: espere {} s.", wait.as_secs().max(1)));
-    }
-    g.record_request(Instant::now());
-    let resp = UreqTransport::default().request(url, ua, None).map_err(|e| e.to_string())?;
-    let now = Instant::now();
-    g.update(|n| resp.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(n)).map(|(_, v)| v.clone()), now);
-    if resp.status == 429 {
-        // 429 sem cabeçalhos de limite: bloqueia o gate nós mesmos, como o `send` do eh2-price-check
-        if g.wait(now).is_zero() {
-            g.update(|n| (n == "Retry-After").then(|| BLIND_429_WAIT.to_string()), now);
-        }
-        return Err(format!("Limite da API da GGG: espere {} s.", g.wait(now).as_secs().max(1)));
-    }
-    ok_body(url, resp.status, resp.body)
-}
-
-fn need_contact(s: &Settings) -> Result<String, String> {
-    if s.contact.trim().is_empty() {
-        return Err("Falta seu contato nas Configurações (e-mail ou conta da GGG). A API de trade exige.".into());
-    }
-    Ok(user_agent(&s.contact))
-}
-
-/// `/api/trade2/data/stats` no máximo uma vez por dia, guardado em `<app_data>/trade-stats.json`.
-fn load_stats(st: &AppState, ua: &str) -> Result<StatIndex, String> {
-    let file = st.dir.join("trade-stats.json");
-    let fresh = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age < STATS_MAX_AGE);
-    let cached = || std::fs::read_to_string(&file).ok().and_then(|t| StatIndex::from_json(&t).ok());
-    if fresh && let Some(idx) = cached() {
-        return Ok(idx);
-    }
-    match ggg_get(&format!("{SITE}/api/trade2/data/stats"), ua, &st.data_gate) {
-        Ok(text) => {
-            let idx = StatIndex::from_json(&text).map_err(|e| e.to_string())?;
-            let _ = std::fs::write(&file, text);
-            Ok(idx)
-        }
-        Err(e) => cached().ok_or(e),
     }
 }
 
@@ -255,53 +197,6 @@ fn update_data_files(app: &AppHandle) -> Result<Vec<String>, String> {
     Ok(changed)
 }
 
-// ---------- price check ----------
-
-fn price_check(app: &AppHandle) -> Result<Value, String> {
-    let st = app.state::<AppState>();
-    let s = lock(&st.settings).clone();
-    let text = app.clipboard().read_text().unwrap_or_default();
-    let item = parse_item_text(&text).ok_or("A área de transferência não tem um item do PoE 2. Copie o item no jogo com Ctrl+C e aperte o atalho.")?;
-    let label = item.name.clone().map_or(item.base.clone(), |n| format!("{n} — {}", item.base));
-    let ua = need_contact(&s)?;
-    if s.league.trim().is_empty() {
-        return Err("Escolha a liga nas Configurações.".into());
-    }
-    let mut trade = lock(&st.trade);
-    let t = trade.get_or_insert_with(|| Trade { user_agent: ua.clone(), client: TradeClient::new(UreqTransport::default(), ua.clone()), stats_at: None });
-    // contato novo: mesmo cliente, gates e cache mantidos
-    if t.user_agent != ua {
-        t.client.set_user_agent(ua.clone());
-        t.user_agent = ua.clone();
-    }
-    if t.stats_at.and_then(|at| at.elapsed().ok()).is_none_or(|age| age >= STATS_MAX_AGE) {
-        t.client.set_stats(load_stats(&st, &ua)?);
-        t.stats_at = Some(SystemTime::now());
-    }
-    let result = t.client.price(&s.league, &item).map_err(|e| e.to_string())?;
-    Ok(json!({ "item": label, "result": result }))
-}
-
-/// Uma tecla do usuário = uma ação: lê o clipboard uma vez e mostra o resultado.
-fn run_price_check(app: AppHandle) {
-    tauri::async_runtime::spawn_blocking(move || {
-        let _ = app.emit("price://busy", ());
-        let out = price_check(&app).unwrap_or_else(|e| json!({ "error": e }));
-        let _ = app.emit("price://result", out);
-        if let Some(w) = app.get_webview_window("main") {
-            let _ = w.unminimize();
-            let _ = w.show();
-        }
-    });
-}
-
-fn register_shortcut(app: &AppHandle, keys: &str) -> Result<(), String> {
-    let shortcut: Shortcut = keys.parse().map_err(|_| format!("Atalho inválido: {keys}"))?;
-    let gs = app.global_shortcut();
-    let _ = gs.unregister_all();
-    gs.register(shortcut).map_err(|e| format!("Não deu para registrar o atalho {keys}: {e}"))
-}
-
 // ---------- comandos ----------
 
 #[tauri::command]
@@ -311,7 +206,6 @@ fn snapshot(st: State<'_, AppState>) -> Value {
         "settings": *lock(&st.settings),
         "log_path": lock(&st.log_path).as_ref().map(|p| p.display().to_string()),
         "states": *lock(&st.states),
-        "shortcut_error": lock(&st.shortcut_error).clone(),
         "update": lock(&st.update).clone(),
         "data": st.data.versions.iter().map(|(n, v, o)| json!({ "name": n, "game_version": v, "local": o })).collect::<Vec<_>>(),
     })
@@ -320,13 +214,6 @@ fn snapshot(st: State<'_, AppState>) -> Value {
 #[tauri::command]
 fn save_settings(app: AppHandle, st: State<'_, AppState>, settings: Settings) -> Result<(), String> {
     let old = lock(&st.settings).clone();
-    if settings.shortcut != old.shortcut || lock(&st.shortcut_error).is_some() {
-        if let Err(e) = register_shortcut(&app, &settings.shortcut) {
-            let _ = register_shortcut(&app, &old.shortcut);
-            return Err(e);
-        }
-        *lock(&st.shortcut_error) = None;
-    }
     let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
     std::fs::write(st.dir.join("settings.json"), text).map_err(|e| format!("Não deu para salvar as configurações: {e}"))?;
     let restart = settings.log_path != old.log_path || settings.character != old.character;
@@ -336,37 +223,6 @@ fn save_settings(app: AppHandle, st: State<'_, AppState>, settings: Settings) ->
         start_log(&app);
     }
     Ok(())
-}
-
-#[tauri::command]
-fn check_price(app: AppHandle) {
-    run_price_check(app);
-}
-
-/// Lista de `/api/trade2/data/leagues`, buscada uma vez por sessão.
-#[tauri::command]
-async fn leagues(app: AppHandle) -> Result<Vec<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let st = app.state::<AppState>();
-        if let Some(l) = lock(&st.leagues).clone() {
-            return Ok(l);
-        }
-        let ua = need_contact(&lock(&st.settings))?;
-        let text = ggg_get(&format!("{SITE}/api/trade2/data/leagues"), &ua, &st.data_gate)?;
-        // UNVERIFIED: formato {"result":[{"id","realm","text"}]} visto no Exiled-Exchange-2; conferir na aba de rede do site.
-        let v: Value = serde_json::from_str(&text).map_err(|e| format!("Resposta inesperada das ligas: {e}"))?;
-        let list: Vec<String> = v["result"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|l| l["realm"].as_str().is_none_or(|r| r == "poe2"))
-            .filter_map(|l| l["id"].as_str().map(str::to_owned))
-            .collect();
-        *lock(&st.leagues) = Some(list.clone());
-        Ok(list)
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Código do PoB, XML ou link de um site conhecido (o app baixa só esses).
@@ -420,7 +276,7 @@ fn error_log(msg: &str) {
 fn main() {
     std::panic::set_hook(Box::new(|info| error_log(&format!("Exile Hub 2 travou: {info}"))));
     let result = tauri::Builder::default()
-        // primeiro plugin: a segunda abertura só traz a janela que já existe e sai (um atalho, um LogTailer)
+        // primeiro plugin: a segunda abertura só traz a janela que já existe e sai (um LogTailer)
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
@@ -429,22 +285,12 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(
-            tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
-                    if event.state() == ShortcutState::Pressed {
-                        run_price_check(app.clone());
-                    }
-                })
-                .build(),
-        )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(dir.join("data"))?;
             let data = logic::load_all(&dir.join("data"))?;
             let settings = Settings::load(&dir.join("settings.json"));
-            let shortcut = settings.shortcut.clone();
             app.manage(AppState {
                 dir,
                 data,
@@ -453,10 +299,6 @@ fn main() {
                 recent: Mutex::default(),
                 log_path: Mutex::default(),
                 log_stop: Mutex::default(),
-                trade: Mutex::default(),
-                data_gate: Mutex::new(RateGate::new()),
-                leagues: Mutex::default(),
-                shortcut_error: Mutex::new(register_shortcut(app.handle(), &shortcut).err()),
                 update: Mutex::default(),
             });
             // aberto por outro programa (atalho, abrir.bat) a janela nasce atrás das outras
@@ -467,7 +309,7 @@ fn main() {
             tauri::async_runtime::spawn(check_app_update(app.handle().clone()));
             let st = app.state::<AppState>();
             let checked = std::fs::metadata(st.dir.join(DATA_CHECK_FILE)).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
-            if checked.is_none_or(|age| age >= STATS_MAX_AGE) {
+            if checked.is_none_or(|age| age >= DATA_CHECK_EVERY) {
                 let app = app.handle().clone();
                 tauri::async_runtime::spawn_blocking(move || {
                     if let Err(e) = update_data_files(&app) {
@@ -477,7 +319,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![snapshot, save_settings, check_price, leagues, import_build, install_update, update_data, bug_report])
+        .invoke_handler(tauri::generate_handler![snapshot, save_settings, import_build, install_update, update_data, bug_report])
         .run(tauri::generate_context!());
     if let Err(e) = result {
         error_log(&format!("Exile Hub 2 não abriu: {e}"));

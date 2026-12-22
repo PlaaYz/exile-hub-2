@@ -11,23 +11,13 @@ use serde::{Deserialize, Serialize};
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const RECENT_EVENTS: usize = 50;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Settings {
     /// Pasta do jogo ou o próprio Client.txt; vazio = procurar sozinho.
     pub log_path: String,
-    pub league: String,
-    /// Vai no User-Agent da trade (exigência da GGG). Começa vazio: nenhum contato fixo no código.
-    pub contact: String,
-    pub shortcut: String,
     /// Nome do personagem: o log não diz qual é o seu; vazio = conta level up e morte de qualquer um.
     pub character: String,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self { log_path: String::new(), league: String::new(), contact: String::new(), shortcut: "Ctrl+D".into(), character: String::new() }
-    }
 }
 
 impl Settings {
@@ -46,17 +36,9 @@ pub fn is_other_player(event: &GameEvent, me: &str) -> bool {
     }
 }
 
-/// `ExileHub2/<versão> (contato: <contato>)`; sem contato, só nome e versão (a trade não é chamada nesse caso).
-pub fn user_agent(contact: &str) -> String {
-    match contact.trim() {
-        "" => format!("ExileHub2/{APP_VERSION}"),
-        c => format!("ExileHub2/{APP_VERSION} (contato: {c})"),
-    }
-}
-
-/// Downloads fora da GGG (links de build): o contato é só para a API de trade, não vai para pobb.in, pastebin...
-pub fn download_user_agent() -> String {
-    user_agent("")
+/// Só nome e versão: nada do usuário vai nos downloads.
+pub fn user_agent() -> String {
+    format!("ExileHub2/{APP_VERSION}")
 }
 
 /// (esquema, host com porta, caminho) de uma URL absoluta; `None` se não for http/https.
@@ -227,19 +209,6 @@ mod tests {
     }
 
     #[test]
-    fn user_agent_with_and_without_contact() {
-        assert_eq!(user_agent(""), format!("ExileHub2/{APP_VERSION}"));
-        assert_eq!(user_agent("  "), format!("ExileHub2/{APP_VERSION}"));
-        assert_eq!(user_agent(" exile@example.com "), format!("ExileHub2/{APP_VERSION} (contato: exile@example.com)"));
-    }
-
-    #[test]
-    fn build_links_never_carry_contact() {
-        assert_eq!(download_user_agent(), format!("ExileHub2/{APP_VERSION}"));
-        assert!(!download_user_agent().contains("contato"));
-    }
-
-    #[test]
     fn redirect_only_to_same_host() {
         let from = "https://pobb.in/pob/abc";
         assert_eq!(same_host_redirect(from, "https://pobb.in/pob/abc/raw").unwrap(), "https://pobb.in/pob/abc/raw");
@@ -310,6 +279,6 @@ mod tests {
     #[test]
     fn settings_default_and_broken_file() {
         let s = Settings::load(Path::new("nao-existe.json"));
-        assert_eq!((s.shortcut.as_str(), s.contact.as_str()), ("Ctrl+D", ""));
+        assert_eq!(s, Settings::default());
     }
 }

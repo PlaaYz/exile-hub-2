@@ -10,7 +10,6 @@
       <strong>Exile Hub 2</strong>
       <nav role="tablist">
         <button role="tab" data-tab="campanha">Campanha</button>
-        <button role="tab" data-tab="preco">Preço</button>
         <button role="tab" data-tab="builds">Builds</button>
         <button role="tab" data-tab="endgame">Endgame</button>
         <button role="tab" data-tab="bosses">Chefes</button>
@@ -22,11 +21,6 @@
     <p id="atualizacao" class="faixa" hidden><span id="atualizacao-texto"></span> <button id="atualizar">Atualizar</button></p>
     <main>
       <section id="campanha" role="tabpanel"></section>
-      <section id="preco" role="tabpanel">
-        <p>Copie o item no jogo com <kbd>Ctrl+C</kbd> e aperte o atalho (<kbd id="atalho"></kbd>). O app lê a área de transferência só nessa hora.</p>
-        <button id="checar">Checar o item copiado</button>
-        <div id="preco-saida" aria-live="polite"></div>
-      </section>
       <section id="builds" role="tabpanel">
         <label for="build-texto">Código do Path of Building ou link (pobb.in, poe.ninja, maxroll, pastebin...)</label>
         <textarea id="build-texto" rows="4" spellcheck="false"></textarea>
@@ -43,17 +37,6 @@
           <p id="log-atual" class="dica"></p>
           <label>Nome do personagem (para ignorar level up e morte dos outros; vazio = conta todos)
             <input name="character" spellcheck="false" />
-          </label>
-          <label>Contato (e-mail ou conta da GGG; enviado à API de trade)
-            <input name="contact" spellcheck="false" />
-          </label>
-          <label>Liga
-            <input name="league" list="ligas" spellcheck="false" />
-            <datalist id="ligas"></datalist>
-          </label>
-          <button type="button" id="buscar-ligas">Buscar ligas</button>
-          <label>Atalho para checar preço
-            <input name="shortcut" spellcheck="false" />
           </label>
           <button type="submit">Salvar</button>
           <p id="config-msg" aria-live="polite"></p>

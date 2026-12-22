@@ -8,6 +8,8 @@ Repositório separado do Exile Hub atual. Nenhum agente toca no projeto do PoE 1
 
 ---
 
+> **0.3.0 (21/12/2026): o price check saiu do app** (crate `eh2-price-check`, `RateGate`, atalho, contato e liga). O que as seções abaixo dizem sobre isso é histórico.
+
 ## 1. Estrutura do workspace
 
 ```

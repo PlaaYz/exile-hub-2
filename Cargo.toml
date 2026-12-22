@@ -4,7 +4,6 @@ resolver = "3"
 members = [
     "crates/eh2-core",
     "crates/eh2-campaign",
-    "crates/eh2-price-check",
     "crates/eh2-builds",
     "crates/eh2-endgame",
     "crates/eh2-bosses",
@@ -13,7 +12,7 @@ members = [
 
 [workspace.package]
 edition = "2024"
-version = "0.2.1"
+version = "0.3.0"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

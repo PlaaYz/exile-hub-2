@@ -9,7 +9,6 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 eh2-core = { path = "../../eh2-core" }
 eh2-campaign = { path = "../../eh2-campaign" }
-eh2-price-check = { path = "../../eh2-price-check" }
 eh2-builds = { path = "../../eh2-builds" }
 eh2-endgame = { path = "../../eh2-endgame" }
 eh2-bosses = { path = "../../eh2-bosses" }
@@ -17,6 +16,6 @@ serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-clipboard-manager = "2"
-tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
+ureq = "2"

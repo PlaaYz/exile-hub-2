@@ -13,9 +13,8 @@ Sempre responda ao usuário em **português**.
 ## Estrutura
 ```
 crates/
-  eh2-core/         contratos, leitor do log, item do clipboard, rate limit (pronto)
+  eh2-core/         contratos, leitor do log, item do clipboard (pronto)
   eh2-campaign/     rota dos atos e interlúdios
-  eh2-price-check/  API trade2
   eh2-builds/       import do PoB do PoE 2
   eh2-endgame/      Atlas, waystones, tiers
   eh2-bosses/       pinnacles e sessões
@@ -42,7 +41,7 @@ data/               rotas, tiers e bosses em JSON com campo `game_version`
 
 ## Regras do produto
 1. Política de ferramentas de terceiros da GGG: uma tecla faz uma ação. Nada de automação de input no jogo e nada de ler a memória do processo.
-2. API de trade: `RateGate` em toda requisição e `User-Agent` com nome, versão e contato. Resultado em cache, sem polling.
+2. Sem price check: o app não chama a API de trade (removido na 0.3.0).
 3. Dados do jogo fora do código, em `data/*.json`. O app baixa dados novos sem precisar de release.
 4. Atualização automática pelo updater do Tauri, com assinatura.
 5. Botão de relatar bug: junta a versão do app, a versão dos dados e as últimas linhas reconhecidas do log. Nunca manda o Client.txt inteiro nem whispers.

@@ -1,4 +1,4 @@
-//! Clipboard item text (Ctrl+C in game): header only. Mod parsing belongs to eh2-price-check.
+//! Clipboard item text (Ctrl+C in game): header only.
 use serde::Serialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
