@@ -14,6 +14,15 @@ pub struct Act {
     pub act: u8,
     pub name: String,
     pub zones: Vec<Zone>,
+    /// Permanent character bonuses given in this act; the player ticks them by hand.
+    #[serde(default)]
+    pub bonuses: Vec<Bonus>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Bonus {
+    pub id: String,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,6 +90,8 @@ pub struct CampaignState {
     pub location: Location,
     /// Zones of the current act, in route order.
     pub act_zones: Vec<ZoneMark>,
+    pub act_bonuses: Vec<Bonus>,
+    pub acts: Vec<ActProgress>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,6 +103,13 @@ pub enum Location {
     /// Maps, league areas, or nothing seen yet.
     #[default]
     Elsewhere,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ActProgress {
+    pub act: u8,
+    pub visited: usize,
+    pub total: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -157,6 +175,17 @@ impl CampaignTracker {
             area_level: self.area_level,
             location: self.location,
             act_zones: self.act_zones(),
+            act_bonuses: cur.and_then(|(n, _)| self.route.acts.iter().find(|a| a.act == n)).map(|a| a.bonuses.clone()).unwrap_or_default(),
+            acts: self
+                .route
+                .acts
+                .iter()
+                .map(|a| ActProgress {
+                    act: a.act,
+                    visited: a.zones.iter().filter(|z| self.visited.contains(key(z))).count(),
+                    total: a.zones.len(),
+                })
+                .collect(),
             level_gap: self.character_level.zip(self.area_level).map(|(c, a)| i64::from(c) - i64::from(a)),
         }
     }

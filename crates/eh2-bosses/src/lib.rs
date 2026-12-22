@@ -86,6 +86,42 @@ pub struct BossState {
     pub in_arena: bool,
     /// Totals over `history`.
     pub summary: Option<Summary>,
+    /// `history` grouped by boss.
+    pub per_boss: Vec<BossRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BossRow {
+    pub boss: String,
+    pub fights: usize,
+    pub attempts: u32,
+    pub deaths: u32,
+    pub avg_secs: i64,
+    /// Entries per day (`2026-05-19`), so the window can pick today.
+    pub attempts_by_day: std::collections::BTreeMap<String, u32>,
+}
+
+fn per_boss(history: &[BossSession], current: Option<&BossSession>) -> Vec<BossRow> {
+    let mut groups: std::collections::BTreeMap<&str, Vec<&BossSession>> = Default::default();
+    history.iter().chain(current).for_each(|b| groups.entry(&b.boss).or_default().push(b));
+    groups
+        .into_iter()
+        .map(|(boss, g)| {
+            let mut attempts_by_day: std::collections::BTreeMap<String, u32> = Default::default();
+            for b in &g {
+                let t = &b.started_at;
+                *attempts_by_day.entry(format!("{:04}-{:02}-{:02}", t.year, t.month, t.day)).or_default() += b.attempts;
+            }
+            BossRow {
+                boss: boss.to_owned(),
+                fights: g.len(),
+                attempts: g.iter().map(|b| b.attempts).sum(),
+                deaths: g.iter().map(|b| b.deaths).sum(),
+                avg_secs: g.iter().map(|b| b.duration_secs).sum::<i64>() / g.len() as i64,
+                attempts_by_day,
+            }
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -151,6 +187,7 @@ impl BossTracker {
             history: self.history.clone(),
             in_arena: self.in_arena,
             summary: summarize(&self.history),
+            per_boss: per_boss(&self.history, self.current.as_ref()),
         }
     }
 

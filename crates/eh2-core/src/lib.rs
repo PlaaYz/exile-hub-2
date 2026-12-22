@@ -10,4 +10,4 @@ pub mod paths;
 pub use bus::{DEFAULT_TICK, EventBus, Module};
 pub use event::{AreaKind, GameEvent, LogRecord, LogTime, WhisperDirection};
 pub use item::{ItemText, Rarity, parse_item_text};
-pub use log::{LogTailer, parse_line};
+pub use log::{LogTailer, parse_line, system_message};

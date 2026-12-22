@@ -246,3 +246,10 @@ fn portuguese_waystone() {
     assert_eq!((w.stats.pack_size, w.stats.waystone_drop_chance), (Some(10), Some(50)));
     assert_eq!(w.mods, ["Monstros causam 10% de Dano extra"]);
 }
+
+#[test]
+fn advanced_copy_splits_prefix_and_suffix() {
+    let text = "Item Class: Waystones\nRarity: Rare\nDread Path\nWaystone (Tier 5)\n--------\n{ Prefix Modifier \"A\" (Tier: 1) }\nMonsters deal 10% extra Damage\n{ Suffix Modifier \"of B\" (Tier: 1) }\nPlayers are Cursed";
+    let w = eh2_endgame::parse_waystone(&eh2_core::parse_item_text(text).unwrap()).unwrap();
+    assert_eq!((w.prefixes.len(), w.suffixes.len(), w.mods.len()), (1, 1, 2));
+}

@@ -9,6 +9,11 @@ pub fn parse_line(line: &str) -> Option<LogRecord> {
     Some(LogRecord { time: parse_time(date, clock)?, pid: head.rsplit(' ').next()?.parse().ok()?, event: parse_message(message)? })
 }
 
+/// Body of a system message (`: ...`). Chat starts with other characters, so other people's text never comes out of here.
+pub fn system_message(line: &str) -> Option<&str> {
+    line.trim_end().splitn(5, ' ').nth(4)?.strip_prefix('[')?.split_once("] ")?.1.strip_prefix(": ")
+}
+
 fn parse_time(date: &str, clock: &str) -> Option<LogTime> {
     let mut d = date.split('/');
     let mut c = clock.split(':');
@@ -152,5 +157,17 @@ mod tests {
     #[test]
     fn crlf_line() {
         assert!(ev("2026/05/19 11:45:25 1 2 [INFO Client 1] : Exile has been slain.\r").is_some());
+    }
+}
+
+#[cfg(test)]
+mod system_tests {
+    #[test]
+    fn only_system_messages() {
+        let line = |body: &str| format!("2026/05/16 17:32:00 1 2 [INFO Client 1] {body}");
+        assert_eq!(super::system_message(&line(": 2 Items identified")), Some("2 Items identified"));
+        for chat in ["#Alguem: : oi", "@From Alguem: : oi", "$Alguem: vendo"] {
+            assert_eq!(super::system_message(&line(chat)), None, "{chat}");
+        }
     }
 }

@@ -93,6 +93,9 @@ pub struct Waystone {
     pub stats: WaystoneStats,
     /// Mod lines as copied; advanced-copy `{ ... }` header lines are dropped.
     pub mods: Vec<String>,
+    /// Only the advanced copy (Ctrl+Alt+C) says which mod is which.
+    pub prefixes: Vec<String>,
+    pub suffixes: Vec<String>,
     pub corrupted: bool,
 }
 
@@ -112,6 +115,8 @@ pub fn parse_waystone(item: &ItemText) -> Option<Waystone> {
         item_level: None,
         stats: WaystoneStats::default(),
         mods: Vec::new(),
+        prefixes: Vec::new(),
+        suffixes: Vec::new(),
         corrupted: false,
     };
     for section in &item.sections {
@@ -147,7 +152,26 @@ pub fn parse_waystone(item: &ItemText) -> Option<Waystone> {
             }
         }
         if is_mods {
-            w.mods.extend(section.iter().filter(|l| !l.starts_with('{')).cloned());
+            let mut kind = None;
+            for line in section {
+                if let Some(header) = line.strip_prefix('{') {
+                    let header = header.trim_start();
+                    kind = if header.starts_with("Prefix") || header.starts_with("Modificador de Prefixo") {
+                        Some(true)
+                    } else if header.starts_with("Suffix") || header.starts_with("Modificador de Sufixo") {
+                        Some(false)
+                    } else {
+                        None
+                    };
+                    continue;
+                }
+                match kind {
+                    Some(true) => w.prefixes.push(line.clone()),
+                    Some(false) => w.suffixes.push(line.clone()),
+                    None => {}
+                }
+                w.mods.push(line.clone());
+            }
         }
     }
     w.tier = tier?;
@@ -189,6 +213,60 @@ pub struct EndgameState {
     pub history: Vec<MapSession>,
     /// Totals over `history`.
     pub summary: Option<Summary>,
+    /// The player is inside `current` right now (not in town between portals).
+    pub in_map: bool,
+    /// `history` grouped by map, most played first.
+    pub by_map: Vec<MapRow>,
+    /// `history` grouped by the day each map started, newest first.
+    pub days: Vec<DayRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MapRow {
+    pub name: String,
+    pub tier: Option<u8>,
+    pub runs: usize,
+    pub avg_secs: i64,
+    pub deaths: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DayRow {
+    /// `2026-05-19`, in the log's own clock.
+    pub date: String,
+    pub maps: usize,
+    pub deaths: u32,
+    pub total_secs: i64,
+}
+
+fn by_map(history: &[MapSession]) -> Vec<MapRow> {
+    let mut groups: std::collections::BTreeMap<&str, Vec<&MapSession>> = Default::default();
+    history.iter().for_each(|m| groups.entry(&m.area_id).or_default().push(m));
+    let mut rows: Vec<MapRow> = groups
+        .into_values()
+        .map(|g| MapRow {
+            name: g[0].name.clone().unwrap_or_else(|| g[0].area_id.clone()),
+            tier: g.last().and_then(|m| m.tier),
+            runs: g.len(),
+            avg_secs: g.iter().map(|m| m.duration_secs).sum::<i64>() / g.len() as i64,
+            deaths: g.iter().map(|m| m.deaths).sum(),
+        })
+        .collect();
+    rows.sort_by_key(|r| std::cmp::Reverse(r.runs));
+    rows
+}
+
+fn days(history: &[MapSession]) -> Vec<DayRow> {
+    let mut days: std::collections::BTreeMap<String, DayRow> = Default::default();
+    for m in history {
+        let t = &m.started;
+        let date = format!("{:04}-{:02}-{:02}", t.year, t.month, t.day);
+        let d = days.entry(date.clone()).or_insert(DayRow { date, maps: 0, deaths: 0, total_secs: 0 });
+        d.maps += 1;
+        d.deaths += m.deaths;
+        d.total_secs += m.duration_secs;
+    }
+    days.into_values().rev().collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -248,7 +326,14 @@ impl MapTracker {
     }
 
     pub fn state(&self) -> EndgameState {
-        EndgameState { current: self.current.clone(), history: self.history.clone(), summary: summarize(&self.history) }
+        EndgameState {
+            current: self.current.clone(),
+            history: self.history.clone(),
+            summary: summarize(&self.history),
+            in_map: self.current.is_some() && !self.left_map,
+            by_map: by_map(&self.history),
+            days: days(&self.history),
+        }
     }
 
     pub fn save(&self) -> Saved {

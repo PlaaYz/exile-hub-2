@@ -1,5 +1,5 @@
 {
- "revision": 3,
+ "revision": 4,
  "game_version": "poe2_production/tags/1.0.0c",
  "acts": [
   {
@@ -157,6 +157,28 @@
       "Matar Geonor (chefe do ato)"
      ],
      "verified": true
+    }
+   ],
+   "bonuses": [
+    {
+     "id": "beira",
+     "text": "+10% de resistência a frio — Beira of the Rotten Pack (Clearfell)"
+    },
+    {
+     "id": "king",
+     "text": "+30 de Spirit — The King in the Mists (Freythorn)"
+    },
+    {
+     "id": "candlemass",
+     "text": "+20 de vida máxima — Candlemass (Ogham Manor)"
+    },
+    {
+     "id": "crowbell",
+     "text": "2 pontos de passiva de Weapon Set — The Crowbell, opcional (Hunting Grounds)"
+    },
+    {
+     "id": "lute",
+     "text": "2 pontos de passiva — alaúde da Una (Ogham Farmlands)"
     }
    ]
   },
@@ -337,6 +359,24 @@
      ],
      "verified": true
     }
+   ],
+   "bonuses": [
+    {
+     "id": "kabala",
+     "text": "2 pontos de passiva de Weapon Set — Kabala, opcional (Keth)"
+    },
+    {
+     "id": "dekhara",
+     "text": "2 pontos de passiva de Weapon Set — Fallen Dekhara, opcional (Deshar)"
+    },
+    {
+     "id": "tradition",
+     "text": "2 pontos de passiva — Tradition's Toll (Deshar)"
+    },
+    {
+     "id": "sisters",
+     "text": "+10% de resistência a raio — Sisters of Garukhan (The Spires of Deshar)"
+    }
    ]
   },
   {
@@ -515,6 +555,28 @@
      ],
      "verified": true
     }
+   ],
+   "bonuses": [
+    {
+     "id": "silverfist",
+     "text": "2 pontos de passiva de Weapon Set — Mighty Silverfist, opcional (Jungle Ruins)"
+    },
+    {
+     "id": "blackjaw",
+     "text": "+10% de resistência a fogo — Blackjaw, opcional (Jiquani's Machinarium)"
+    },
+    {
+     "id": "ignagduk",
+     "text": "+30 de Spirit — Ignagduk (The Azak Bog)"
+    },
+    {
+     "id": "sacrifice",
+     "text": "2 pontos de passiva de Weapon Set — Sacrificial Dais (Aggorat)"
+    },
+    {
+     "id": "venom",
+     "text": "Escolha permanente de Servi (The Venom Crypts)"
+    }
    ]
   },
   {
@@ -692,6 +754,28 @@
      ],
      "verified": true
     }
+   ],
+   "bonuses": [
+    {
+     "id": "omniphobia",
+     "text": "2 pontos de passiva de Weapon Set — Omniphobia (Journey's End)"
+    },
+    {
+     "id": "yama",
+     "text": "2 pontos de passiva de Weapon Set — Yama (Halls of the Dead)"
+    },
+    {
+     "id": "navali",
+     "text": "2 pontos de passiva de Weapon Set — Navali (Trial of the Ancestors)"
+    },
+    {
+     "id": "tattoos",
+     "text": "Tatuagens: +5 de atributo ou +5% de resistência (Halls of the Dead)"
+    },
+    {
+     "id": "silent",
+     "text": "+5% de mana máxima — The Silent Hall (Eye of Hinekora)"
+    }
    ]
   },
   {
@@ -848,6 +932,20 @@
       "Matar Lumerius"
      ],
      "verified": true
+    }
+   ],
+   "bonuses": [
+    {
+     "id": "vial",
+     "text": "5% de vida máxima aumentada — Mysterious Vial (The Cisterns)"
+    },
+    {
+     "id": "crypt",
+     "text": "+40 de Spirit — Blighted Crypt"
+    },
+    {
+     "id": "veronica",
+     "text": "2 pontos de passiva de Weapon Set — Dear Veronica"
     }
    ]
   },
