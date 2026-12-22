@@ -300,3 +300,10 @@ Toda regra de jogo fica nos crates; a UI só mostra estado e chama comandos.
     o instalador, o `.sig` e o `latest.json` para subir numa release `v<versão>`. A versão vem de `[workspace.package]`.
 - Portão da fase: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` e o build da UI
   (`npm run build` em `crates/eh2-app`, com `tsc --noEmit` sem erro).
+
+## 0.3.1 — revisão colada pelo usuário (2026-12-22)
+
+- Ao abrir, o app relê o log desde o último "LOG FILE OPENING" (últimos 64 MB).
+- Jogo reiniciado (pid novo) não conta como tempo de mapa ou chefe; histórico com teto de 100.
+- Aba Endgame lê um waystone colado (só texto em inglês).
+- Em aberto: linha de morte em pt-BR nunca vista no log; dados de chefes.

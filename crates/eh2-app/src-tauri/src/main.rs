@@ -80,7 +80,7 @@ fn start_log(app: &AppHandle) {
     let bus = EventBus::new();
     let rx = bus.subscribe();
     let pump_stop = stop.clone();
-    thread::spawn(move || bus.pump(LogTailer::open_at_end(path), DEFAULT_TICK, &pump_stop));
+    thread::spawn(move || bus.pump(LogTailer::open_session(path), DEFAULT_TICK, &pump_stop));
     let app = app.clone();
     thread::spawn(move || {
         for rec in rx {
@@ -243,6 +243,14 @@ async fn import_build(text: String) -> Result<eh2_builds::Build, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Texto de um waystone copiado no jogo (Ctrl+C). O app só lê o que o usuário colou.
+#[tauri::command]
+fn read_waystone(text: String) -> Result<eh2_endgame::Waystone, String> {
+    eh2_core::parse_item_text(&text)
+        .and_then(|item| eh2_endgame::parse_waystone(&item))
+        .ok_or_else(|| "Não reconheci um waystone. Por enquanto só leio o texto copiado com o jogo em inglês.".into())
+}
+
 /// Baixa e instala a versão nova (assinatura conferida pelo plugin) e reinicia o app.
 #[tauri::command]
 async fn install_update(app: AppHandle) -> Result<(), String> {
@@ -319,7 +327,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![snapshot, save_settings, import_build, install_update, update_data, bug_report])
+        .invoke_handler(tauri::generate_handler![snapshot, save_settings, import_build, install_update, update_data, bug_report, read_waystone])
         .run(tauri::generate_context!());
     if let Err(e) = result {
         error_log(&format!("Exile Hub 2 não abriu: {e}"));

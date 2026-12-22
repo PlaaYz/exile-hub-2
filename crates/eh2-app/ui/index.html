@@ -9,11 +9,11 @@
     <header>
       <strong>Exile Hub 2</strong>
       <nav role="tablist">
-        <button role="tab" data-tab="campanha">Campanha</button>
-        <button role="tab" data-tab="builds">Builds</button>
-        <button role="tab" data-tab="endgame">Endgame</button>
-        <button role="tab" data-tab="bosses">Chefes</button>
-        <button role="tab" data-tab="config">Configurações</button>
+        <button role="tab" data-tab="campanha" aria-controls="campanha">Campanha</button>
+        <button role="tab" data-tab="builds" aria-controls="builds">Builds</button>
+        <button role="tab" data-tab="endgame" aria-controls="endgame">Endgame</button>
+        <button role="tab" data-tab="bosses" aria-controls="bosses">Chefes</button>
+        <button role="tab" data-tab="config" aria-controls="config">Configurações</button>
       </nav>
       <button id="bug" title="Copia um relatório (versões e últimos eventos do log, sem mensagens privadas) e salva na pasta do app">Relatar bug</button>
     </header>
@@ -27,7 +27,14 @@
         <button id="importar">Importar</button>
         <div id="build-saida" aria-live="polite"></div>
       </section>
-      <section id="endgame" role="tabpanel"></section>
+      <section id="endgame" role="tabpanel">
+        <div id="endgame-estado"></div>
+        <h3>Ler waystone</h3>
+        <label for="waystone-texto">Copie o waystone no jogo (Ctrl+C, jogo em inglês) e cole aqui</label>
+        <textarea id="waystone-texto" rows="6" spellcheck="false"></textarea>
+        <button type="button" id="ler-waystone">Ler</button>
+        <div id="waystone-saida" aria-live="polite"></div>
+      </section>
       <section id="bosses" role="tabpanel"></section>
       <section id="config" role="tabpanel">
         <form id="form-config">

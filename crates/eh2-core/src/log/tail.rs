@@ -22,6 +22,27 @@ impl LogTailer {
         Self { path, pos, pending: Vec::new() }
     }
 
+    /// From the last game launch ("LOG FILE OPENING"), so the app shows the running session when opened late.
+    /// shortcut: only the last 64 MB are scanned; a longer session is picked up from that point.
+    pub fn open_session(path: impl Into<PathBuf>) -> Self {
+        const WINDOW: u64 = 64 << 20;
+        const MARK: &[u8] = b"***** LOG FILE OPENING *****";
+        let path = path.into();
+        let size = std::fs::metadata(&path).map_or(0, |m| m.len());
+        let start = size.saturating_sub(WINDOW);
+        let mut buf = Vec::new();
+        let read = File::open(&path).and_then(|mut f| {
+            f.seek(SeekFrom::Start(start))?;
+            f.take(size - start).read_to_end(&mut buf)
+        });
+        if read.is_err() {
+            return Self::open_at_end(path);
+        }
+        // without the marker, a cut first line simply does not parse
+        let from = buf.windows(MARK.len()).rposition(|w| w == MARK).unwrap_or(0);
+        Self { path, pos: start + from as u64, pending: Vec::new() }
+    }
+
     /// Every line from the start: session replay and tests.
     pub fn open_from_start(path: impl Into<PathBuf>) -> Self {
         Self { path: path.into(), pos: 0, pending: Vec::new() }
@@ -92,6 +113,20 @@ mod tests {
 
         std::fs::write(&p, "new\n").unwrap(); // shorter than pos: truncated
         assert_eq!(t.poll_lines().unwrap(), ["new"]);
+        std::fs::remove_file(&p).unwrap();
+    }
+
+    #[test]
+    fn open_session_starts_at_the_last_launch() {
+        let p = temp("session");
+        let line = |who: &str| format!("2026/05/19 11:45:25 1 2 [INFO Client 1] : {who} has been slain.\n");
+        append(&p, &line("NoMarker"));
+        assert_eq!(LogTailer::open_session(&p).poll_records().unwrap().len(), 1);
+        append(&p, "2026/05/19 12:00:00 ***** LOG FILE OPENING *****\n");
+        append(&p, &line("Exile"));
+        let r = LogTailer::open_session(&p).poll_records().unwrap();
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].event, crate::GameEvent::Death { character: "Exile".into() });
         std::fs::remove_file(&p).unwrap();
     }
 

@@ -200,3 +200,20 @@ fn normal_corrupted_waystone_and_non_waystone() {
     let ring = parse_item_text("Item Class: Rings\nRarity: Rare\nDoom Loop\nRuby Ring\n--------\n+70 to maximum Life").unwrap();
     assert_eq!(parse_waystone(&ring), None);
 }
+
+#[test]
+fn game_restart_is_not_map_time_and_history_is_capped() {
+    use eh2_core::Module;
+    let data = eh2_endgame::EndgameData::from_json(include_str!("../../../data/endgame.json")).unwrap();
+    let mut t = eh2_endgame::MapTracker::new(data);
+    let ev = |pid: u32, hour: u8, area: &str, seed: u32| {
+        eh2_core::parse_line(&format!("2026/05/19 {hour:02}:00:00 1 2 [DEBUG Client {pid}] Generating level 79 area \"{area}\" with seed {seed}")).unwrap()
+    };
+    t.on_event(&ev(1, 10, "MapWoodland", 1));
+    t.on_event(&ev(2, 20, "G_Endgame_Town", 1));
+    assert_eq!(t.state().current.unwrap().duration_secs, 0);
+    for seed in 2..150 {
+        t.on_event(&ev(2, 20, "MapWoodland", seed));
+    }
+    assert_eq!(t.state().history.len(), 100);
+}

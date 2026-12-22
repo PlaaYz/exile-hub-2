@@ -105,7 +105,11 @@ pub struct BossTracker {
     in_arena: bool,
     /// Seed of the open session's arena: a new seed is a new fight (new fragments), not a retry.
     seed: u64,
+    /// Game process of the last record: a new one means the game was restarted.
+    pid: u32,
 }
+
+const HISTORY_MAX: usize = 100;
 
 impl BossTracker {
     pub fn new(bosses: Bosses) -> Self {
@@ -115,6 +119,7 @@ impl BossTracker {
             history: Vec::new(),
             in_arena: false,
             seed: 0,
+            pid: 0,
         }
     }
 
@@ -135,6 +140,9 @@ impl BossTracker {
 
     fn close(&mut self) {
         self.history.extend(self.current.take());
+        if self.history.len() > HISTORY_MAX {
+            self.history.remove(0);
+        }
     }
 }
 
@@ -145,6 +153,11 @@ impl Module for BossTracker {
 
     fn on_event(&mut self, record: &LogRecord) {
         let now = &record.time;
+        if record.pid != self.pid {
+            // the time the game was closed is not fight time
+            self.pid = record.pid;
+            self.in_arena = false;
+        }
         self.touch(now);
         match &record.event {
             GameEvent::AreaGenerated {

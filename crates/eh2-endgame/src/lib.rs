@@ -187,6 +187,8 @@ pub struct EndgameState {
     pub history: Vec<MapSession>,
 }
 
+const HISTORY_MAX: usize = 100;
+
 pub struct MapTracker {
     data: EndgameData,
     current: Option<MapSession>,
@@ -194,11 +196,13 @@ pub struct MapTracker {
     /// The player is in town/hideout; the next map-related area decides whether the session goes on.
     left_map: bool,
     awaiting_name: bool,
+    /// Game process of the last record: a new one means the game was restarted.
+    pid: u32,
 }
 
 impl MapTracker {
     pub fn new(data: EndgameData) -> Self {
-        Self { data, current: None, history: Vec::new(), left_map: false, awaiting_name: false }
+        Self { data, current: None, history: Vec::new(), left_map: false, awaiting_name: false, pid: 0 }
     }
 
     pub fn state(&self) -> EndgameState {
@@ -207,6 +211,9 @@ impl MapTracker {
 
     fn close(&mut self) {
         self.history.extend(self.current.take());
+        if self.history.len() > HISTORY_MAX {
+            self.history.remove(0);
+        }
         self.left_map = false;
         self.awaiting_name = false;
     }
@@ -225,6 +232,12 @@ impl Module for MapTracker {
 
     fn on_event(&mut self, record: &LogRecord) {
         let now = record.time.seconds();
+        if record.pid != self.pid {
+            // the time the game was closed is not map time; the session stays open (crash, same seed)
+            self.pid = record.pid;
+            self.left_map = self.current.is_some();
+            self.awaiting_name = false;
+        }
         match &record.event {
             GameEvent::AreaGenerated { level, area_id, seed, area_kind } => {
                 if matches!(area_kind, AreaKind::Town | AreaKind::Hideout) {

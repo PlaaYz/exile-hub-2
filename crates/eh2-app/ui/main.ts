@@ -45,6 +45,14 @@ function openTab(id: string) {
   }
 }
 tabs.forEach((t) => t.addEventListener("click", () => openTab(t.dataset.tab!)));
+document.querySelector("[role=tablist]")!.addEventListener("keydown", (ev) => {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[(ev as KeyboardEvent).key];
+  const i = tabs.indexOf(document.activeElement as HTMLButtonElement);
+  if (!step || i < 0) return;
+  const next = tabs[(i + step + tabs.length) % tabs.length];
+  next.focus();
+  openTab(next.dataset.tab!);
+});
 openTab("campanha");
 
 // ---------- trackers ----------
@@ -62,7 +70,7 @@ function renderCampaign(s: CampaignState) {
 
 function renderEndgame(s: EndgameState) {
   const name = (m: MapSession) => m.name ?? m.area_id;
-  show($("endgame"),
+  show($("endgame-estado"),
     h("h2", "", "Endgame"),
     s.current
       ? h("div", "card", h("h3", "", `No mapa: ${name(s.current)}`), h("p", "", `Nível ${s.current.area_level}${s.current.tier ? `, tier ${s.current.tier}` : ""}. Tempo: ${dur(s.current.duration_secs)}. Mortes: ${s.current.deaths}.`))
@@ -107,6 +115,28 @@ $("importar").addEventListener("click", async () => {
       ...b.items.map((i) => h("div", "card", h("strong", "", i.slot), h("pre", "", i.text))),
       b.notes.trim() ? h("div", "card", h("h3", "", "Notas"), h("pre", "", b.notes)) : null,
     );
+  } catch (e) {
+    show(el, h("p", "erro", String(e)));
+  }
+});
+
+// ---------- waystone ----------
+type Waystone = { tier: number; corrupted: boolean; mods: string[]; stats: Record<string, number | null> };
+const statNames: Record<string, string> = {
+  revives_available: "Revives", pack_size: "Tamanho dos grupos", magic_monsters: "Monstros mágicos", rare_monsters: "Monstros raros",
+  waystone_drop_chance: "Chance de waystone", item_rarity: "Raridade de itens", monster_rarity: "Raridade dos monstros",
+  monster_effectiveness: "Eficácia dos monstros", item_quantity: "Quantidade de itens",
+};
+$("ler-waystone").addEventListener("click", async () => {
+  const el = $("waystone-saida");
+  try {
+    const w = await invoke<Waystone>("read_waystone", { text: $<HTMLTextAreaElement>("waystone-texto").value });
+    const stats = Object.entries(w.stats).filter(([, v]) => v !== null);
+    show(el, h("div", "card",
+      h("h3", "", `Tier ${w.tier}${w.corrupted ? " (corrompido)" : ""}`),
+      stats.length ? table(["Atributo", "Valor"], stats.map(([k, v]) => [statNames[k] ?? k, k === "revives_available" ? v! : `${v}%`])) : null,
+      w.mods.length ? h("ul", "", ...w.mods.map((m) => h("li", "", m))) : h("p", "vazio", "Sem mods."),
+    ));
   } catch (e) {
     show(el, h("p", "erro", String(e)));
   }
@@ -170,17 +200,21 @@ $("buscar-dados").addEventListener("click", async () => {
 });
 
 // ---------- início ----------
-listen<CampaignState>("campaign://state", (e) => renderCampaign(e.payload));
-listen<EndgameState>("endgame://state", (e) => renderEndgame(e.payload));
-listen<BossState>("bosses://state", (e) => renderBosses(e.payload));
-listen<string | null>("log://status", (e) => renderLog(e.payload));
-invoke<Snapshot>("snapshot").then((s) => {
+// o snapshot só preenche o que nenhum evento preencheu: escutar primeiro e não voltar no tempo
+const seen = new Set<string>();
+const on = <T>(name: string, render: (p: T) => void) => listen<T>(`${name}://state`, (e) => { seen.add(name); render(e.payload); });
+Promise.all([
+  on<CampaignState>("campaign", renderCampaign),
+  on<EndgameState>("endgame", renderEndgame),
+  on<BossState>("bosses", renderBosses),
+  listen<string | null>("log://status", (e) => renderLog(e.payload)),
+]).then(() => invoke<Snapshot>("snapshot")).then((s) => {
   document.title = `Exile Hub 2 ${s.app_version}`;
   fillSettings(s.settings);
   renderLog(s.log_path);
   if (s.update) showUpdate(s.update);
-  if (s.states.campaign) renderCampaign(s.states.campaign);
-  if (s.states.endgame) renderEndgame(s.states.endgame);
-  if (s.states.bosses) renderBosses(s.states.bosses);
+  if (s.states.campaign && !seen.has("campaign")) renderCampaign(s.states.campaign);
+  if (s.states.endgame && !seen.has("endgame")) renderEndgame(s.states.endgame);
+  if (s.states.bosses && !seen.has("bosses")) renderBosses(s.states.bosses);
   show($("dados"), ...s.data.map((d) => h("li", "", `${d.name.replace(".json", "")}: jogo ${d.game_version.replace("poe2_production/tags/", "")}${d.local ? " (cópia local)" : ""}`)));
 });
