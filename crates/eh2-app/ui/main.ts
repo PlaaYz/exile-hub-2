@@ -137,7 +137,7 @@ function renderBuild(b: Build) {
   const gap = characterLevel === null ? null : b.level - characterLevel;
   show($("build-saida"),
     h("h2", "", `${b.ascendancy ?? b.class}, nível ${b.level}`),
-    gap === null ? null : h("p", "dica", `Seu nível atual: ${characterLevel}. ${gap > 0 ? `Faltam ${gap} níveis para o da build.` : "Você já está no nível da build."}`),
+    gap === null ? null : h("p", "dica", `Seu nível atual: ${characterLevel}. ${gap > 0 ? `Faltam ${gap} níveis para o da build.` : gap < 0 ? "Você já passou do nível da build." : "Você está no nível da build."}`),
     b.main_skill ? h("p", "", `Skill principal: ${b.main_skill}`) : null,
     h("h3", "", "Gemas"),
     ...b.skill_groups.map((g, i) => h("div", `card${i === main ? " principal" : ""}${g.enabled ? "" : " desligado"}`,
@@ -259,7 +259,8 @@ let lastSize: number | null = null;
 let grew: Date | null = null;
 setInterval(async () => {
   if ($("config").hidden) return;
-  const d = await invoke<Diagnostics>("diagnostics");
+  const d = await invoke<Diagnostics>("diagnostics").catch(() => null);
+  if (!d) return show($("diagnostico"), h("li", "erro", "Não deu para ler o diagnóstico."));
   // o tamanho comparado entre leituras: a data de modificação atrasa no Windows
   if (lastSize !== null && d.size !== null && d.size > lastSize) grew = new Date();
   lastSize = d.size;

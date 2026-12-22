@@ -16,6 +16,8 @@ use crate::logic::{self, GameData};
 pub struct Cursor {
     pub secs: i64,
     pub n: u32,
+    /// Processo do jogo que escreveu o evento; 0 = salvo por uma versão que não guardava.
+    pub pid: u32,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -70,6 +72,8 @@ pub struct Trackers {
     cursor: Cursor,
     /// Eventos do segundo do cursor que a releitura ainda vai pular.
     repeated: u32,
+    /// A releitura já passou do que estava salvo: daqui em diante tudo conta, mesmo se o relógio voltar.
+    caught_up: bool,
 }
 
 impl Trackers {
@@ -80,6 +84,7 @@ impl Trackers {
             bosses: BossTracker::new(data.bosses.clone()),
             cursor: saved.cursor,
             repeated: saved.cursor.n,
+            caught_up: false,
         };
         t.campaign.restore(saved.campaign);
         t.endgame.restore(saved.endgame);
@@ -90,18 +95,24 @@ impl Trackers {
     /// `me` = nome do personagem nas configurações.
     pub fn apply(&mut self, record: &LogRecord, me: &str) {
         let secs = record.time.seconds();
-        if secs < self.cursor.secs {
-            return;
-        }
-        if secs == self.cursor.secs {
-            if self.repeated > 0 {
+        // outro processo é um jogo aberto depois do que foi salvo, mesmo com o relógio mais cedo
+        let new_game = self.cursor.pid != 0 && record.pid != self.cursor.pid;
+        if !self.caught_up && !new_game {
+            if secs < self.cursor.secs {
+                return;
+            }
+            if secs == self.cursor.secs && self.repeated > 0 {
                 self.repeated -= 1;
                 return;
             }
+        }
+        self.caught_up = true;
+        // o cursor é o maior horário já contado deste jogo: relógio que volta não faz contar de novo ao reabrir
+        if new_game || secs > self.cursor.secs {
+            self.cursor = Cursor { secs, n: 1, pid: record.pid };
+        } else if secs == self.cursor.secs {
             self.cursor.n += 1;
-        } else {
-            self.cursor = Cursor { secs, n: 1 };
-            self.repeated = 0;
+            self.cursor.pid = record.pid;
         }
         if logic::is_other_player(&record.event, me) {
             return;
@@ -138,7 +149,7 @@ pub fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
 }
 
 /// `builds.json`: as builds importadas, guardadas como XML (o link pode sumir).
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BuildList {
     pub builds: Vec<SavedBuild>,
@@ -226,6 +237,25 @@ mod tests {
             store.put(other.save());
         }
         assert_eq!(store.switch("Exile").endgame.history.len(), 1);
+    }
+
+    #[test]
+    fn clock_going_back_loses_nothing_and_counts_once() {
+        let data = data();
+        let line = |pid: u32, time: &str, area: &str| {
+            parse_line(&format!("2026/05/19 {time} 1 2 [DEBUG Client {pid}] Generating level 79 area \"{area}\" with seed 1")).unwrap()
+        };
+        let session = [line(1, "23:00:00", "MapWoodland"), line(1, "22:10:00", "G_Endgame_Town"), line(1, "22:11:00", "MapMezzanine")];
+        let mut t = Trackers::new(&data, Saved::default());
+        session.iter().for_each(|r| t.apply(r, ""));
+        assert_eq!(t.endgame.state().history.len(), 1);
+        // reabrir relê a sessão inteira, com o relógio voltando no meio
+        let mut again = Trackers::new(&data, t.save());
+        session.iter().for_each(|r| again.apply(r, ""));
+        assert_eq!(again.endgame.state(), t.endgame.state());
+        // jogo aberto de novo com o relógio mais cedo que o já contado
+        again.apply(&line(2, "08:00:00", "MapWoodland"), "");
+        assert_eq!(again.endgame.state().history.len(), 2);
     }
 
     #[test]

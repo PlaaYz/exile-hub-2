@@ -283,8 +283,10 @@ async fn import_build(app: AppHandle, text: String) -> Result<Value, String> {
     );
     let st = app.state::<AppState>();
     let mut list = lock(&st.builds);
-    let id = list.add(name, xml);
-    save_builds(&st, &list)?;
+    let mut next = list.clone();
+    let id = next.add(name, xml);
+    save_builds(&st, &next)?;
+    *list = next;
     Ok(json!({ "id": id, "build": build }))
 }
 
@@ -299,16 +301,23 @@ fn open_build(st: State<'_, AppState>, id: u64) -> Result<Value, String> {
     let mut list = lock(&st.builds);
     let xml = list.builds.iter().find(|b| b.id == id).map(|b| b.xml.clone()).ok_or("Essa build não está mais guardada.")?;
     let build = eh2_builds::Build::from_xml(&xml).map_err(|e| e.to_string())?;
-    list.last = Some(id);
-    save_builds(&st, &list)?;
+    // lembrar a última aberta não é motivo para não mostrar a build
+    let mut next = list.clone();
+    next.last = Some(id);
+    if save_builds(&st, &next).is_ok() {
+        *list = next;
+    }
     Ok(json!({ "id": id, "build": build }))
 }
 
 #[tauri::command]
 fn remove_build(st: State<'_, AppState>, id: u64) -> Result<(), String> {
     let mut list = lock(&st.builds);
-    list.remove(id);
-    save_builds(&st, &list)
+    let mut next = list.clone();
+    next.remove(id);
+    save_builds(&st, &next)?;
+    *list = next;
+    Ok(())
 }
 
 fn save_builds(st: &AppState, list: &BuildList) -> Result<(), String> {
@@ -397,6 +406,9 @@ fn show_window(app: &AppHandle) {
     }
 }
 
+/// Sem ícone na bandeja não haveria como sair: aí fechar a janela encerra o app.
+static TRAY_OK: AtomicBool = AtomicBool::new(false);
+
 fn tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Abrir", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
@@ -430,7 +442,9 @@ fn main() {
         .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(window_flags()).build())
         .on_window_event(|window, event| {
             // fechar só esconde: o log continua sendo lido; sair é pelo menu da bandeja
-            if let WindowEvent::CloseRequested { api, .. } = event {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && TRAY_OK.load(Ordering::Relaxed)
+            {
                 api.prevent_close();
                 let _ = window.app_handle().save_window_state(window_flags());
                 let _ = window.hide();
@@ -466,9 +480,10 @@ fn main() {
                 let _ = w.set_focus();
             }
             set_on_top(app.handle(), on_top);
-            // sem bandeja o app ainda funciona; só não dá para reabrir pelo ícone
-            if let Err(e) = tray(app.handle()) {
-                eprintln!("bandeja: {e}");
+            // sem bandeja o app ainda funciona; fechar a janela encerra
+            match tray(app.handle()) {
+                Ok(()) => TRAY_OK.store(true, Ordering::Relaxed),
+                Err(e) => error_log(&format!("Exile Hub 2 sem ícone na bandeja: {e}")),
             }
             start_log(app.handle());
             tauri::async_runtime::spawn(check_app_update(app.handle().clone()));

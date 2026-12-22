@@ -316,3 +316,9 @@ Toda regra de jogo fica nos crates; a UI só mostra estado e chama comandos.
 - Waystone: rótulos pt-BR como o Exiled-Exchange-2 os lê; ainda não conferidos com item copiado neste PC.
 - Chefes não têm mais "resultado": o log não prova a morte do chefe.
 - Em aberto: linha de morte em pt-BR, dados e ids de chefes (bosses.json 4.5.0b), zonas sem objetivo.
+
+## 0.4.1
+
+- Relógio que volta não descarta eventos ao vivo; o cursor guarda o processo do jogo.
+- Sem ícone na bandeja, fechar a janela encerra o app.
+- builds.json é gravado antes de a lista mudar na memória.
