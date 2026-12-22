@@ -257,7 +257,7 @@ fn advanced_copy_splits_prefix_and_suffix() {
 #[test]
 fn history_grouped_by_map_and_by_day() {
     let mut t = tracker();
-    let day = |d: u8, time: &str, id: &str, seed: u64| generated(time, 79, id, seed).replacen("/19 ", &format!("/{d:02} "), 1);
+    let day = |d: u8, time: &str, id: &str, seed: u64| generated(time, 79, id, seed).replacen("/01 ", &format!("/{d:02} "), 1);
     feed(
         &mut t,
         &[
@@ -265,7 +265,7 @@ fn history_grouped_by_map_and_by_day() {
             day(19, "10:05:00", "G_Endgame_Town", 9),
             day(20, "10:10:00", "MapUnknownThing", 2),
             // o nome só aparece na segunda vez
-            scene("10:10:01", "Lugar Novo").replacen("/19 ", "/20 ", 1),
+            scene("10:10:01", "Lugar Novo").replacen("/01 ", "/20 ", 1),
             day(20, "10:13:00", "G_Endgame_Town", 9),
             day(20, "10:20:00", "MapWoodland", 3),
         ],
@@ -274,5 +274,5 @@ fn history_grouped_by_map_and_by_day() {
     assert_eq!(s.by_map.len(), 1);
     assert_eq!((s.by_map[0].name.as_str(), s.by_map[0].runs), ("Lugar Novo", 2));
     let days: Vec<(&str, usize)> = s.days.iter().map(|d| (d.date.as_str(), d.maps)).collect();
-    assert_eq!(days, [("2026-05-20", 1), ("2026-05-19", 1)]);
+    assert_eq!(days, [("2026-12-20", 1), ("2026-12-19", 1)]);
 }
