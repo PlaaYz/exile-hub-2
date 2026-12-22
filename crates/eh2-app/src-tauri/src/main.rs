@@ -210,7 +210,7 @@ async fn check_app_update(app: AppHandle) {
     }
 }
 
-/// Baixa `data/*.json` do repositório e grava em `<app_data>/data` só o que parsear e tiver outra `game_version`.
+/// Baixa `data/*.json` do repositório e grava em `<app_data>/data` só o que parsear e tiver `revision` maior.
 /// Escreve num `.tmp` e renomeia: nunca fica arquivo quebrado. Vale na próxima abertura.
 fn update_data_files(app: &AppHandle) -> Result<Vec<String>, String> {
     let st = app.state::<AppState>();
@@ -220,7 +220,7 @@ fn update_data_files(app: &AppHandle) -> Result<Vec<String>, String> {
     let current = logic::load_all(&dir)?.versions;
     let mut changed = Vec::new();
     let mut errors = Vec::new();
-    for (name, version, _) in &current {
+    for (name, _, _) in &current {
         let text = match download(&format!("{}{name}", logic::DATA_URL)) {
             Ok(t) => t,
             Err(e) => {
@@ -228,7 +228,7 @@ fn update_data_files(app: &AppHandle) -> Result<Vec<String>, String> {
                 continue;
             }
         };
-        if logic::data_to_write(name, &text, version).is_none() {
+        if logic::data_to_write(name, &text, logic::current_revision(&dir, name)).is_none() {
             continue;
         }
         let tmp = dir.join(format!("{name}.tmp"));

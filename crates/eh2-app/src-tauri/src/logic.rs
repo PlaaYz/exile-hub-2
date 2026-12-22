@@ -90,14 +90,20 @@ pub struct Loaded<T> {
     pub overridden: bool,
 }
 
-/// `<dir>/<nome>` vale se carregar sem erro; senão fica o embutido.
+/// Ordem dos dados: campo `revision` do JSON (os formatos de `game_version` não são comparáveis). Sem campo = 0.
+pub fn revision(text: &str) -> u64 {
+    serde_json::from_str::<serde_json::Value>(text).ok().and_then(|v| v["revision"].as_u64()).unwrap_or(0)
+}
+
+/// `<dir>/<nome>` vale se carregar sem erro e não for mais velho que o embutido; senão fica o embutido.
 pub fn load_data<T, E: std::fmt::Display>(
     dir: &Path,
     name: &str,
     embedded: &str,
     parse: fn(&str) -> Result<T, E>,
 ) -> Result<Loaded<T>, String> {
-    if let Some(v) = std::fs::read_to_string(dir.join(name)).ok().and_then(|t| parse(&t).ok()) {
+    let local = std::fs::read_to_string(dir.join(name)).ok().filter(|t| revision(t) >= revision(embedded));
+    if let Some(v) = local.and_then(|t| parse(&t).ok()) {
         return Ok(Loaded { value: v, overridden: true });
     }
     parse(embedded).map(|value| Loaded { value, overridden: false }).map_err(|e| format!("{name} embutido: {e}"))
@@ -121,10 +127,19 @@ fn data_version(name: &str, text: &str) -> Result<String, String> {
     }
 }
 
-/// Grava o arquivo baixado? Só se parsear e o `game_version` for outro que o atual. Devolve a versão nova.
-/// shortcut: compara por diferença, não por ordem (os formatos de versão variam entre arquivos); o repositório é a fonte.
-pub fn data_to_write(name: &str, text: &str, current: &str) -> Option<String> {
-    data_version(name, text).ok().filter(|v| v != current)
+/// A revisão que a próxima abertura usaria: a maior entre a cópia local e a embutida.
+pub fn current_revision(dir: &Path, name: &str) -> u64 {
+    let embedded = match name {
+        "campaign.json" => CAMPAIGN_JSON,
+        "endgame.json" => ENDGAME_JSON,
+        _ => BOSSES_JSON,
+    };
+    std::fs::read_to_string(dir.join(name)).map_or(0, |t| revision(&t)).max(revision(embedded))
+}
+
+/// Grava o arquivo baixado? Só se parsear e tiver `revision` maior que a atual. Devolve o `game_version` novo.
+pub fn data_to_write(name: &str, text: &str, current: u64) -> Option<String> {
+    data_version(name, text).ok().filter(|_| revision(text) > current)
 }
 
 pub struct GameData {
@@ -236,18 +251,32 @@ mod tests {
     }
 
     #[test]
-    fn downloaded_data_written_only_if_valid_and_new() {
-        let cur = Bosses::from_json(BOSSES_JSON).unwrap().game_version;
-        assert_eq!(data_to_write("bosses.json", "{ quebrado", &cur), None, "inválido não grava");
-        assert_eq!(data_to_write("bosses.json", CAMPAIGN_JSON, &cur), None, "outro formato não grava");
-        assert_eq!(data_to_write("bosses.json", BOSSES_JSON, &cur), None, "mesma versão não grava");
-        let mut v: serde_json::Value = serde_json::from_str(BOSSES_JSON).unwrap();
-        v["game_version"] = "0.9.9".into();
-        assert_eq!(data_to_write("bosses.json", &v.to_string(), &cur).as_deref(), Some("0.9.9"), "versão nova grava");
-        assert_eq!(data_to_write("outro.json", BOSSES_JSON, ""), None);
-        for (name, text) in ["campaign.json", "endgame.json", "bosses.json"].iter().zip([CAMPAIGN_JSON, ENDGAME_JSON, BOSSES_JSON]) {
-            assert!(data_to_write(name, text, "").is_some(), "{name} embutido parseia");
-        }
+    fn downloaded_data_written_only_if_valid_and_newer() {
+        let cur = revision(BOSSES_JSON);
+        let with = |rev: u64| {
+            let mut v: serde_json::Value = serde_json::from_str(BOSSES_JSON).unwrap();
+            v["revision"] = rev.into();
+            v.to_string()
+        };
+        assert_eq!(data_to_write("bosses.json", "{ quebrado", cur), None, "inválido não grava");
+        assert_eq!(data_to_write("bosses.json", CAMPAIGN_JSON, 0), None, "outro formato não grava");
+        assert_eq!(data_to_write("bosses.json", &with(cur), cur), None, "mesma revisão não grava");
+        assert_eq!(data_to_write("bosses.json", &with(0), cur), None, "mais velho não grava");
+        assert!(data_to_write("bosses.json", &with(cur + 1), cur).is_some(), "mais novo grava");
+        assert_eq!(data_to_write("outro.json", BOSSES_JSON, 0), None);
+    }
+
+    #[test]
+    fn older_local_copy_loses_to_embedded() {
+        let dir = std::env::temp_dir().join(format!("eh2-app-old-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut old: serde_json::Value = serde_json::from_str(BOSSES_JSON).unwrap();
+        old.as_object_mut().unwrap().remove("revision");
+        old["game_version"] = "velho".into();
+        std::fs::write(dir.join("bosses.json"), old.to_string()).unwrap();
+        let d = load_all(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(!d.unwrap().versions[2].2);
     }
 
     #[test]
