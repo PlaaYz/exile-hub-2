@@ -3,6 +3,7 @@
 //! Liga os crates na janela: log -> trackers -> eventos Tauri, builds,
 //! configurações e relatório de bug. Nenhuma regra de jogo aqui; o app nunca simula tecla nem clique.
 mod logic;
+mod store;
 
 use std::{
     collections::VecDeque,
@@ -15,14 +16,18 @@ use std::{
     time::Duration,
 };
 
-use eh2_bosses::BossTracker;
-use eh2_campaign::CampaignTracker;
-use eh2_core::{DEFAULT_TICK, EventBus, GameEvent, LogRecord, LogTailer, Module, paths};
+use eh2_core::{DEFAULT_TICK, EventBus, GameEvent, LogRecord, LogTailer, paths};
 use logic::{GameData, RECENT_EVENTS, Settings};
 use serde_json::{Value, json};
-use tauri::{AppHandle, Emitter, Manager, State};
+use store::{BuildList, Store, Trackers};
+use tauri::{
+    AppHandle, Emitter, Manager, State, WindowEvent,
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
+};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_updater::UpdaterExt;
+use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 const MAX_REDIRECTS: usize = 3;
 const DATA_CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -38,6 +43,10 @@ struct AppState {
     recent: Mutex<VecDeque<LogRecord>>,
     log_path: Mutex<Option<PathBuf>>,
     log_stop: Mutex<Arc<AtomicBool>>,
+    history: Mutex<Store>,
+    builds: Mutex<BuildList>,
+    /// Eventos reconhecidos desde que o log foi aberto (conta a releitura da sessão) e o último deles.
+    seen: Mutex<(u64, Option<LogRecord>)>,
     /// Versão nova achada ao abrir ({version, notes}), para a janela que carregar depois do evento.
     update: Mutex<Option<Value>>,
 }
@@ -59,24 +68,16 @@ fn start_log(app: &AppHandle) {
     std::mem::replace(&mut *lock(&st.log_stop), stop.clone()).store(true, Ordering::Relaxed);
     *lock(&st.log_path) = path.clone();
     lock(&st.recent).clear();
+    *lock(&st.seen) = (0, None);
     states.clear();
 
-    let mut campaign = CampaignTracker::new(st.data.route.clone());
-    let mut endgame = eh2_endgame::MapTracker::new(st.data.endgame.clone());
-    let mut bosses = BossTracker::new(st.data.bosses.clone());
-    let publish = move |app: &AppHandle,
-                        states: &mut serde_json::Map<String, Value>,
-                        c: &CampaignTracker,
-                        e: &eh2_endgame::MapTracker,
-                        b: &BossTracker| {
-        for (id, state) in [("campaign", json!(c.state())), ("endgame", json!(e.state())), ("bosses", json!(b.state()))] {
-            if states.get(id) != Some(&state) {
-                let _ = app.emit(&format!("{id}://state"), &state);
-                states.insert(id.into(), state);
-            }
-        }
+    let character = lock(&st.settings).character.clone();
+    let mut trackers = {
+        let mut history = lock(&st.history);
+        Trackers::new(&st.data, history.switch(&character))
     };
-    publish(app, &mut states, &campaign, &endgame, &bosses);
+    keep(&st, &trackers);
+    publish(app, &mut states, &trackers);
     let _ = app.emit("log://status", path.as_ref().map(|p| p.display().to_string()));
     drop(states);
     let Some(path) = path else { return };
@@ -93,25 +94,44 @@ fn start_log(app: &AppHandle) {
             if stop.load(Ordering::Relaxed) {
                 break;
             }
-            // tudo o que já está na fila (o replay da sessão ao abrir) vira um só estado para a tela
+            // tudo o que já está na fila (a releitura da sessão ao abrir) vira um só estado para a tela
             for rec in std::iter::once(first).chain(rx.try_iter()) {
                 if !matches!(rec.event, GameEvent::Whisper { .. }) {
+                    let mut seen = lock(&st.seen);
+                    seen.0 += 1;
+                    seen.1 = Some((*rec).clone());
                     let mut recent = lock(&st.recent);
                     if recent.len() == RECENT_EVENTS {
                         recent.pop_front();
                     }
                     recent.push_back((*rec).clone());
                 }
-                if logic::is_other_player(&rec.event, &lock(&st.settings).character) {
-                    continue;
-                }
-                campaign.on_event(&rec);
-                endgame.on_event(&rec);
-                bosses.on_event(&rec);
+                trackers.apply(&rec, &character);
             }
-            publish(&app, &mut states, &campaign, &endgame, &bosses);
+            keep(&st, &trackers);
+            publish(&app, &mut states, &trackers);
         }
     });
+}
+
+/// Manda para a tela o que mudou.
+fn publish(app: &AppHandle, states: &mut serde_json::Map<String, Value>, t: &Trackers) {
+    for (id, state) in [("campaign", json!(t.campaign.state())), ("endgame", json!(t.endgame.state())), ("bosses", json!(t.bosses.state()))]
+    {
+        if states.get(id) != Some(&state) {
+            let _ = app.emit(&format!("{id}://state"), &state);
+            states.insert(id.into(), state);
+        }
+    }
+}
+
+/// Grava o progresso do personagem atual.
+fn keep(st: &AppState, t: &Trackers) {
+    let mut history = lock(&st.history);
+    history.put(t.save());
+    if let Err(e) = store::write_json(&st.dir.join("history.json"), &*history) {
+        eprintln!("histórico: {e}");
+    }
 }
 
 // ---------- rede (links de build e dados) ----------
@@ -224,6 +244,7 @@ fn save_settings(app: AppHandle, st: State<'_, AppState>, settings: Settings) ->
     let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
     std::fs::write(st.dir.join("settings.json"), text).map_err(|e| format!("Não deu para salvar as configurações: {e}"))?;
     let restart = settings.log_path != old.log_path || settings.character != old.character;
+    set_on_top(&app, settings.on_top);
     *lock(&st.settings) = settings;
     // reiniciar zera os trackers: só se o log ou o personagem mudou, ou o log ainda não foi achado
     if restart || lock(&st.log_path).is_none() {
@@ -232,10 +253,10 @@ fn save_settings(app: AppHandle, st: State<'_, AppState>, settings: Settings) ->
     Ok(())
 }
 
-/// Código do PoB, XML ou link de um site conhecido (o app baixa só esses).
+/// Código do PoB, XML ou link de um site conhecido (o app baixa só esses). A build fica guardada.
 #[tauri::command]
-async fn import_build(text: String) -> Result<eh2_builds::Build, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+async fn import_build(app: AppHandle, text: String) -> Result<Value, String> {
+    let (build, xml) = tauri::async_runtime::spawn_blocking(move || {
         let text = text.trim();
         let code = match eh2_builds::raw_code_url(text) {
             Some(url) => download(&url)?,
@@ -244,10 +265,58 @@ async fn import_build(text: String) -> Result<eh2_builds::Build, String> {
         };
         let code = code.trim();
         let xml = if code.starts_with('<') { code.to_owned() } else { eh2_builds::decode_code(code).map_err(|e| e.to_string())? };
-        eh2_builds::Build::from_xml(&xml).map_err(|e| e.to_string())
+        let build = eh2_builds::Build::from_xml(&xml).map_err(|e| e.to_string())?;
+        Ok::<_, String>((build, xml))
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??;
+    let name = format!(
+        "{}, nível {}{}",
+        build.ascendancy.as_deref().unwrap_or(&build.class),
+        build.level,
+        build.main_skill.as_ref().map(|s| format!(" — {s}")).unwrap_or_default()
+    );
+    let st = app.state::<AppState>();
+    let mut list = lock(&st.builds);
+    let id = list.add(name, xml);
+    store::write_json(&st.dir.join("builds.json"), &*list)?;
+    Ok(json!({ "id": id, "build": build }))
+}
+
+#[tauri::command]
+fn builds(st: State<'_, AppState>) -> Value {
+    let list = lock(&st.builds);
+    json!({ "last": list.last, "items": list.builds.iter().map(|b| json!({ "id": b.id, "name": b.name })).collect::<Vec<_>>() })
+}
+
+#[tauri::command]
+fn open_build(st: State<'_, AppState>, id: u64) -> Result<Value, String> {
+    let mut list = lock(&st.builds);
+    let xml = list.builds.iter().find(|b| b.id == id).map(|b| b.xml.clone()).ok_or("Essa build não está mais guardada.")?;
+    let build = eh2_builds::Build::from_xml(&xml).map_err(|e| e.to_string())?;
+    list.last = Some(id);
+    store::write_json(&st.dir.join("builds.json"), &*list)?;
+    Ok(json!({ "id": id, "build": build }))
+}
+
+#[tauri::command]
+fn remove_build(st: State<'_, AppState>, id: u64) -> Result<(), String> {
+    let mut list = lock(&st.builds);
+    list.remove(id);
+    store::write_json(&st.dir.join("builds.json"), &*list)
+}
+
+/// Só a pedido do usuário (botão de copiar item).
+#[tauri::command]
+fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
+    app.clipboard().write_text(text).map_err(|e| format!("Não deu para copiar: {e}"))
+}
+
+#[tauri::command]
+fn diagnostics(st: State<'_, AppState>) -> Value {
+    let size = lock(&st.log_path).as_ref().and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len());
+    let seen = lock(&st.seen);
+    json!({ "size": size, "count": seen.0, "last": seen.1 })
 }
 
 /// Área de transferência, só quando o usuário clica em "Colar e ler".
@@ -258,10 +327,11 @@ fn clipboard_text(app: AppHandle) -> Result<String, String> {
 
 /// Texto de um waystone copiado no jogo (Ctrl+C). O app só lê o que o usuário colou.
 #[tauri::command]
-fn read_waystone(text: String) -> Result<eh2_endgame::Waystone, String> {
-    eh2_core::parse_item_text(&text)
+fn read_waystone(st: State<'_, AppState>, text: String) -> Result<Value, String> {
+    let w = eh2_core::parse_item_text(&text)
         .and_then(|item| eh2_endgame::parse_waystone(&item))
-        .ok_or_else(|| "Não reconheci um waystone. Por enquanto só leio o texto copiado com o jogo em inglês.".into())
+        .ok_or("Não reconheci um waystone nesse texto.")?;
+    Ok(json!({ "area_level": st.data.endgame.area_level(w.tier), "waystone": w }))
 }
 
 /// Baixa e instala a versão nova (assinatura conferida pelo plugin) e reinicia o app.
@@ -294,25 +364,79 @@ fn error_log(msg: &str) {
     let _ = std::fs::write(std::env::temp_dir().join("exile-hub-2-erro.log"), msg);
 }
 
+// ---------- janela e bandeja ----------
+
+/// Sem `VISIBLE`: fechar esconde na bandeja e a próxima abertura tem de mostrar a janela.
+fn window_flags() -> StateFlags {
+    StateFlags::all() & !StateFlags::VISIBLE
+}
+
+fn set_on_top(app: &AppHandle, on: bool) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_always_on_top(on);
+    }
+}
+
+fn show_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+fn tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Abrir", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
+    let mut tray = TrayIconBuilder::new()
+        .tooltip("Exile Hub 2")
+        .menu(&Menu::with_items(app, &[&open, &quit])?)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, e| match e.id().as_ref() {
+            "open" => show_window(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, e| {
+            if let TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } = e {
+                show_window(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
 fn main() {
     std::panic::set_hook(Box::new(|info| error_log(&format!("Exile Hub 2 travou: {info}"))));
     let result = tauri::Builder::default()
         // primeiro plugin: a segunda abertura só traz a janela que já existe e sai (um LogTailer)
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.show();
-                let _ = w.set_focus();
-            }
-        }))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(window_flags()).build())
+        .on_window_event(|window, event| {
+            // fechar só esconde: o log continua sendo lido; sair é pelo menu da bandeja
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.app_handle().save_window_state(window_flags());
+                let _ = window.hide();
+            }
+        })
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(dir.join("data"))?;
             let data = logic::load_all(&dir.join("data"))?;
             let settings = Settings::load(&dir.join("settings.json"));
+            let history = store::read_json(&dir.join("history.json"));
+            let builds = store::read_json(&dir.join("builds.json"));
+            let on_top = settings.on_top;
             app.manage(AppState {
+                history: Mutex::new(history),
+                builds: Mutex::new(builds),
+                seen: Mutex::default(),
                 dir,
                 data,
                 settings: Mutex::new(settings),
@@ -325,6 +449,11 @@ fn main() {
             // aberto por outro programa (atalho, abrir.bat) a janela nasce atrás das outras
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_focus();
+            }
+            set_on_top(app.handle(), on_top);
+            // sem bandeja o app ainda funciona; só não dá para reabrir pelo ícone
+            if let Err(e) = tray(app.handle()) {
+                eprintln!("bandeja: {e}");
             }
             start_log(app.handle());
             tauri::async_runtime::spawn(check_app_update(app.handle().clone()));
@@ -344,6 +473,11 @@ fn main() {
             snapshot,
             save_settings,
             import_build,
+            builds,
+            open_build,
+            remove_build,
+            copy_text,
+            diagnostics,
             install_update,
             update_data,
             bug_report,

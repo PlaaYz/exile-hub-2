@@ -18,6 +18,8 @@ pub struct Settings {
     pub log_path: String,
     /// Nome do personagem: o log não diz qual é o seu; vazio = conta level up e morte de qualquer um.
     pub character: String,
+    /// Janela sempre por cima das outras.
+    pub on_top: bool,
 }
 
 impl Settings {
