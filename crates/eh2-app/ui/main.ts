@@ -64,9 +64,14 @@ openTab("campanha");
 // ---------- trackers ----------
 const times = (n: number) => `${n} ${n === 1 ? "vez" : "vezes"}`;
 let characterLevel: number | null = null;
+/** A build na tela, redesenhada quando o nível do personagem muda (ela pode abrir antes de o log ser lido). */
+let shown: Build | null = null;
 
 function renderCampaign(s: CampaignState) {
-  characterLevel = s.character_level;
+  if (characterLevel !== s.character_level) {
+    characterLevel = s.character_level;
+    if (shown) renderBuild(shown);
+  }
   const el = $("campanha");
   if (!s.zone) return show(el, h("h2", "", "Campanha"), h("p", "vazio", "Nenhuma zona da campanha ainda. Entre numa área com o jogo aberto."));
   const gap = s.level_gap === null ? "" : ` (${s.level_gap >= 0 ? "+" : ""}${s.level_gap} em relação à área)`;
@@ -127,6 +132,7 @@ type Opened = { id: number; build: Build };
 type Saved = { last: number | null; items: { id: number; name: string }[] };
 
 function renderBuild(b: Build) {
+  shown = b;
   const main = b.skill_groups.findIndex((g) => g.enabled && g.gems.some((x) => x.name === b.main_skill));
   const gap = characterLevel === null ? null : b.level - characterLevel;
   show($("build-saida"),
@@ -152,9 +158,13 @@ async function buildAction(action: () => Promise<Opened | null>) {
   try {
     const opened = await action();
     if (opened) renderBuild(opened.build);
-    else show($("build-saida"));
+    else {
+      shown = null;
+      show($("build-saida"));
+    }
     await listBuilds(opened?.id ?? null);
   } catch (e) {
+    shown = null;
     show($("build-saida"), h("p", "erro", String(e)));
   }
 }
