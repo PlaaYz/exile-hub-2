@@ -322,3 +322,11 @@ Toda regra de jogo fica nos crates; a UI só mostra estado e chama comandos.
 - Relógio que volta não descarta eventos ao vivo; o cursor guarda o processo do jogo.
 - Sem ícone na bandeja, fechar a janela encerra o app.
 - builds.json é gravado antes de a lista mudar na memória.
+
+## 0.5.0
+
+- Marcações do usuário (passos, bônus, build do personagem, waystone anotado) ficam em `Store.profiles`, fora do `Saved` dos trackers.
+- `campaign.json` revisão 4: `acts[].bonuses`, só com textos lidos no poe2db; o ato 6 não tem fonte.
+- Diagnóstico: mensagens de sistema não reconhecidas (só na memória, nunca no relatório de bug) e áreas fora dos dados.
+- Backup/restauração em `<app_data>/backups`; erros em `<app_data>/eh2-app.log`.
+- Fora do escopo: fala de chefe (sem fonte), assinatura Authenticode, prova do updater ao vivo (só depois de publicar).

@@ -43,6 +43,16 @@ jobs:
       - run: cargo test --workspace
       - run: cargo clippy --workspace --all-targets -- -D warnings
 
+  # separado dos testes: um aviso novo numa dependência não deve parecer código quebrado
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit
+
   release:
     needs: test
     if: github.event_name == 'workflow_dispatch'
