@@ -528,7 +528,8 @@ function renderMini() {
   );
 }
 if (isMini) {
-  document.querySelector("header")!.remove();
+  // escondido, não removido: o resto da tela continua escrevendo nos elementos dele
+  document.querySelector("header")!.style.display = "none";
   document.querySelector("main")!.hidden = true;
   $("mini").hidden = false;
 }
